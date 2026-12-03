@@ -1,6 +1,8 @@
 package com.sdss.common.health;
 
 import com.sdss.common.error.GlobalExceptionHandler;
+import com.sdss.common.security.JwtAuthenticationFilter;
+import com.sdss.common.security.JwtService;
 import com.sdss.common.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(HealthController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, JwtService.class, JwtAuthenticationFilter.class, GlobalExceptionHandler.class})
 class HealthControllerTest {
 
     @Autowired
@@ -31,6 +33,7 @@ class HealthControllerTest {
     @Test
     void protectedEndpointRejectsUnauthenticatedRequests() throws Exception {
         mockMvc.perform(get("/api/v1/documents"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
     }
 }
