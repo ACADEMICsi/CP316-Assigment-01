@@ -17,3 +17,5 @@ Evidence for **Assignment 1 — Task 2 & Task 4(i)** (sources, licenses, pinned 
 | `10-a-smoke-tika.png` / `10-b-smoke-tika.png` / `10-c-smoke-tika.png` | Apache Tika `3.4.0` version check, digital file extraction (`README.md`), and empty `<body/>` on PNG image (justifying OCR fallback) |
 | `11-smoke-tesseract.png` | Tesseract Server health `200 OK` + OCR extraction on `01-pull-postgres.png` (`exit.code = 0`) |
 | `12-a-smoke-ntfy.png` / `12-b-smoke-ntfy.png` | ntfy `/v1/health` (`healthy: true`), `POST /sdss-demo`, and live message delivery |
+| `13-pull-seaweedfs.png` | `docker pull chrislusf/seaweedfs:latest`, pinned `RepoDigest`, `version` (`SeaweedFS 4.56`, Go `1.27.4`) |
+| `14-smoke-seaweedfs.png` | SeaweedFS S3/HTTP `:8333` creating `quarantine` and `clean` buckets, object `PUT`/`GET`/`DELETE`, and 6-container `docker compose ps` |

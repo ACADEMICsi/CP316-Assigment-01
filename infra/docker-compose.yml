@@ -1,7 +1,7 @@
-# SDSS Reused Components (Docker Compose)
-# Run from the infra/ directory:
-#   copy .env.example .env   (then set DB_PASSWORD and secrets in .env)
-#   docker compose up -d
+# SDSS Reused Components (Docker Compose — Revision 3: 6 services)
+# Run from repo root:
+#   Copy-Item infra\.env.example infra\.env   (then set DB_PASSWORD and secrets in infra/.env)
+#   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d
 
 services:
   postgres:
@@ -21,6 +21,22 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  seaweedfs:
+    image: chrislusf/seaweedfs@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    container_name: sdss-seaweedfs
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -s3
+      - -s3.port=8333
+      - -filer
+    ports:
+      - "8333:8333"
+    volumes:
+      - sdss_seaweedfs_data:/data
 
   clamav:
     image: clamav/clamav:1.5.5
@@ -61,5 +77,6 @@ services:
 
 volumes:
   sdss_postgres_data:
+  sdss_seaweedfs_data:
   sdss_clamav_data:
   sdss_ntfy_cache:

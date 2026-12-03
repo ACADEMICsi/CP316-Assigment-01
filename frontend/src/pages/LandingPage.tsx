@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Buildings,
   FileArrowUp,
   List,
   PlugsConnected,
@@ -8,29 +9,37 @@ import {
   UserCheck,
   X,
 } from '@phosphor-icons/react';
+import { canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 
 const ROLES = [
   {
-    name: 'Staff',
+    name: 'Department officers',
     icon: FileArrowUp,
-    authNote: 'Approved account login',
+    authNote: 'Submit (S) and Read (R) by collection',
     summary:
-      'Upload PDF, DOCX, TXT, PNG, and JPG documents, track scan and extraction progress, and search or download accepted files owned by their account.',
+      'Procurement, Finance, Marketing, HR, and Construction staff upload contracts, invoices, tenders, and site records into their department collections and search only what they are permitted to read.',
   },
   {
-    name: 'Administrator',
+    name: 'Department heads and HR',
+    icon: Buildings,
+    authNote: 'Manage (M) collections and onboard people',
+    summary:
+      'HR onboards employees into their department and position so default access applies immediately. Collection owners approve system permissions and extra time-bound grants.',
+  },
+  {
+    name: 'System administrator',
     icon: UserCheck,
-    authNote: 'Role-protected workspace',
+    authNote: 'Platform management without automatic read access',
     summary:
-      'Verify identity before approving access requests, issue one-time setup and password reset links, manage API keys, and monitor audit trails and component health.',
+      'Manages accounts, activates approved external systems, monitors audit logs and component health, and cannot read confidential department documents without an explicit grant.',
   },
   {
-    name: 'External systems',
+    name: 'External company systems',
     icon: PlugsConnected,
-    authNote: 'REST API key + HMAC webhook',
+    authNote: 'Expiring API key + X-On-Behalf-Of',
     summary:
-      'Connect HR, finance, or internal software directly to the REST API using administrator-issued API keys to submit files, poll statuses, and receive signed webhooks.',
+      'Marketing, Finance, and Procurement applications upload files, verify deal or invoice numbers, and attach library documents to purchase orders by reference without storing duplicate copies.',
   },
 ];
 
@@ -39,31 +48,33 @@ const WORKFLOW_STEPS = [
     order: '1',
     title: 'Submit',
     detail:
-      'Authenticated staff or external services send files up to 10 MB. File type, size, and ownership are checked before intake.',
+      'AccessPolicy checks department and collection permission first. Files up to 10 MB are stored in the SeaweedFS quarantine bucket.',
   },
   {
     order: '2',
     title: 'Scan',
     detail:
-      'Every upload lands in quarantine and is streamed to ClamAV. Infected files are deleted immediately and marked rejected.',
+      'ClamAV scans every upload before it can be stored permanently. Infected files are deleted immediately and marked rejected.',
   },
   {
     order: '3',
     title: 'Extract',
     detail:
-      'Apache Tika extracts embedded text from digital files. Scanned PDFs and images automatically fall back to Tesseract OCR.',
+      'Clean files move to the SeaweedFS clean bucket. Apache Tika extracts digital text and Tesseract OCR reads scanned invoices and images.',
   },
   {
     order: '4',
     title: 'Notify',
     detail:
-      'Clean files are stored in PostgreSQL for search. Users receive ntfy alerts, external clients receive signed webhooks, and every action is audited.',
+      'Metadata and text are indexed in PostgreSQL. Users receive ntfy alerts, submitting systems receive signed webhooks, and every action is audited.',
   },
 ];
 
 export function LandingPage() {
   const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const workspacePath = canManagePeople(user) ? '/admin/users' : '/dashboard';
 
   return (
     <div className="min-h-[100dvh] bg-white text-[#222222]">
@@ -82,7 +93,7 @@ export function LandingPage() {
               href="#roles"
               className="text-sm font-medium text-[#6a6a6a] hover:text-[#222222] transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#222222]"
             >
-              Roles
+              Departments and roles
             </a>
             <a
               href="#workflow"
@@ -98,29 +109,21 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-5">
+          <div className="hidden md:flex items-center gap-4">
             {user ? (
               <Link
-                to={user.role === 'ADMIN' ? '/admin/access-requests' : '/dashboard'}
+                to={workspacePath}
                 className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-6 text-sm font-medium text-white hover:bg-[#c10938] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
               >
                 Open workspace
               </Link>
             ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="text-sm font-medium text-[#222222] hover:underline rounded px-2 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
-                >
-                  Log in
-                </Link>
-                <Link
-                  to="/request-access"
-                  className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-5 text-sm font-medium text-white hover:bg-[#c10938] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
-                >
-                  Request access
-                </Link>
-              </>
+              <Link
+                to="/login"
+                className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-6 text-sm font-medium text-white hover:bg-[#c10938] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
+              >
+                Log in
+              </Link>
             )}
           </div>
 
@@ -143,7 +146,7 @@ export function LandingPage() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="py-2 text-base font-medium text-[#222222]"
               >
-                Roles
+                Departments and roles
               </a>
               <a
                 href="#workflow"
@@ -159,33 +162,14 @@ export function LandingPage() {
               >
                 Capabilities
               </a>
-              <div className="mt-2 flex flex-col gap-3 border-t border-[#ebebeb] pt-4">
-                {user ? (
-                  <Link
-                    to={user.role === 'ADMIN' ? '/admin/access-requests' : '/dashboard'}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-5 text-base font-medium text-white"
-                  >
-                    Open workspace
-                  </Link>
-                ) : (
-                  <>
-                    <Link
-                      to="/login"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="inline-flex h-12 items-center justify-center rounded-lg border border-[#222222] px-5 text-base font-medium text-[#222222]"
-                    >
-                      Log in
-                    </Link>
-                    <Link
-                      to="/request-access"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-5 text-base font-medium text-white"
-                    >
-                      Request access
-                    </Link>
-                  </>
-                )}
+              <div className="mt-2 border-t border-[#ebebeb] pt-4">
+                <Link
+                  to={user ? workspacePath : '/login'}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#e00b41] px-5 text-base font-medium text-white"
+                >
+                  {user ? 'Open workspace' : 'Log in'}
+                </Link>
               </div>
             </nav>
           </div>
@@ -197,26 +181,26 @@ export function LandingPage() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-5">
               <h1 className="text-[32px] font-semibold leading-[1.16] tracking-[-0.02em] text-[#222222] sm:text-[40px] lg:text-[44px]">
-                Scan, index, and route every submitted document
+                One central document library for every department
               </h1>
               <p className="mt-5 max-w-[50ch] text-base leading-relaxed text-[#3f3f3f]">
-                Staff and internal applications send files through a single controlled intake
-                service. Every document is checked for malware in quarantine, extracted into
-                searchable text, and logged before storage.
+                Store client contracts, supplier invoices, tenders, site files, and staff records
+                once. Every file is scanned for malware in quarantine, indexed for search, and
+                shared strictly within department permissions.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-4">
                 <Link
-                  to="/request-access"
+                  to={user ? workspacePath : '/login'}
                   className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-6 text-base font-medium text-white hover:bg-[#c10938] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
                 >
-                  Request access
+                  {user ? 'Open workspace' : 'Log in'}
                 </Link>
-                <Link
-                  to="/login"
+                <a
+                  href="#workflow"
                   className="inline-flex h-12 items-center justify-center rounded-lg border border-[#222222] bg-white px-6 text-base font-medium text-[#222222] hover:bg-[#f7f7f7] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
                 >
-                  Log in
-                </Link>
+                  How it works
+                </a>
               </div>
             </div>
 
@@ -237,11 +221,11 @@ export function LandingPage() {
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
               <div className="lg:col-span-4">
                 <h2 className="text-[26px] font-semibold leading-snug tracking-tight text-[#222222]">
-                  Built around clear roles
+                  Deny by default across six departments
                 </h2>
                 <p className="mt-3 text-base leading-relaxed text-[#6a6a6a]">
-                  Accounts are never open to public self-registration. Administrators approve
-                  every person and issue separate keys for connected systems.
+                  Accounts are created by HR or the system administrator, never by public sign-up.
+                  Department and position determine collection access automatically.
                 </p>
               </div>
 
@@ -278,8 +262,8 @@ export function LandingPage() {
                 How a document moves through SDSS
               </h2>
               <p className="mt-3 text-base leading-relaxed text-[#6a6a6a]">
-                Each external component sits behind a dedicated service interface so failures
-                degrade safely without accepting unscanned files.
+                Six reused components sit behind dedicated Java interfaces so any service outage
+                degrades safely without accepting unscanned files.
               </p>
             </div>
 
@@ -314,16 +298,16 @@ export function LandingPage() {
               </div>
               <div className="lg:col-span-6">
                 <h2 className="text-[26px] font-semibold leading-snug tracking-tight text-[#222222]">
-                  Quarantine scanning before storage
+                  SeaweedFS quarantine buckets and ClamAV scanning
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-[#3f3f3f]">
-                  Files never touch permanent storage until ClamAV returns a clean verdict.
-                  Infected uploads are deleted from quarantine immediately and recorded as
-                  rejected.
+                  Uploads land in the isolated SeaweedFS quarantine bucket under a generated
+                  collection key before ClamAV inspects the byte stream. Infected files are
+                  removed immediately.
                 </p>
                 <p className="mt-3 text-base leading-relaxed text-[#3f3f3f]">
-                  If the scanner is temporarily unreachable, files remain locked in quarantine
-                  under pending scan status and cannot be downloaded until inspection finishes.
+                  If ClamAV is offline, files stay locked in quarantine as pending scan and cannot
+                  be downloaded. If object storage is down, SDSS returns 503 and accepts nothing.
                 </p>
               </div>
             </div>
@@ -331,16 +315,17 @@ export function LandingPage() {
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
               <div className="order-2 lg:order-1 lg:col-span-6">
                 <h2 className="text-[26px] font-semibold leading-snug tracking-tight text-[#222222]">
-                  Searchable text across digital files and scans
+                  Searchable text and attach-by-reference links
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-[#3f3f3f]">
-                  Clean PDF, DOCX, and TXT files pass through Apache Tika to index embedded
-                  content for instant search by filename or body text.
+                  Apache Tika extracts embedded text from digital PDFs, DOCX, and TXT files, while
+                  Tesseract OCR reads scanned supplier invoices and PNG or JPG images so Finance
+                  and Procurement can search by deal or invoice number.
                 </p>
                 <p className="mt-3 text-base leading-relaxed text-[#3f3f3f]">
-                  When a staff member uploads a scanned PDF without a text layer or submits a
-                  PNG or JPG image, SDSS routes the pages to its dedicated Tesseract OCR server
-                  automatically.
+                  Internal systems attach stored documents to purchase orders or deals by
+                  reference without creating duplicate copies. Unauthorized document IDs always
+                  return 404.
                 </p>
               </div>
               <div className="order-1 lg:order-2 lg:col-span-6">
@@ -360,25 +345,19 @@ export function LandingPage() {
           <div className="rounded-[14px] border border-[#ebebeb] bg-[#f7f7f7] px-6 py-12 sm:px-12 lg:flex lg:items-center lg:justify-between lg:gap-8">
             <div className="max-w-xl">
               <h2 className="text-[24px] font-semibold leading-snug text-[#222222]">
-                Need access to submit or manage documents
+                Company accounts are created by HR or IT
               </h2>
               <p className="mt-2 text-base leading-relaxed text-[#3f3f3f]">
-                Submit an access request with your department and reason. Once an administrator
-                verifies your details, they will send you a one-time setup link.
+                New employees receive a one-time setup link tied to their department and position.
+                Already active? Sign in to access your workspace.
               </p>
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-4 lg:mt-0 lg:shrink-0">
               <Link
-                to="/request-access"
+                to={user ? workspacePath : '/login'}
                 className="inline-flex h-12 items-center justify-center rounded-lg bg-[#e00b41] px-6 text-base font-medium text-white hover:bg-[#c10938] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
               >
-                Request access
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex h-12 items-center justify-center rounded-lg border border-[#222222] bg-white px-6 text-base font-medium text-[#222222] hover:bg-[#f2f2f2] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
-              >
-                Log in
+                {user ? 'Open workspace' : 'Log in'}
               </Link>
             </div>
           </div>
@@ -393,7 +372,7 @@ export function LandingPage() {
               <ul className="mt-3 space-y-2.5 text-sm text-[#6a6a6a]">
                 <li>
                   <a href="#roles" className="hover:text-[#222222] transition-colors">
-                    User roles
+                    Departments and roles
                   </a>
                 </li>
                 <li>
@@ -403,14 +382,14 @@ export function LandingPage() {
                 </li>
                 <li>
                   <a href="#capabilities" className="hover:text-[#222222] transition-colors">
-                    Scanning and OCR
+                    Scanning, OCR, and links
                   </a>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#222222]">Access</h3>
+              <h3 className="text-sm font-semibold text-[#222222]">Account access</h3>
               <ul className="mt-3 space-y-2.5 text-sm text-[#6a6a6a]">
                 <li>
                   <Link to="/login" className="hover:text-[#222222] transition-colors">
@@ -418,8 +397,8 @@ export function LandingPage() {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/request-access" className="hover:text-[#222222] transition-colors">
-                    Request access
+                  <Link to="/forgot-password" className="hover:text-[#222222] transition-colors">
+                    Reset password
                   </Link>
                 </li>
                 <li>
@@ -433,9 +412,9 @@ export function LandingPage() {
             <div>
               <h3 className="text-sm font-semibold text-[#222222]">Integrated components</h3>
               <ul className="mt-3 space-y-2.5 text-sm text-[#6a6a6a]">
+                <li>PostgreSQL and SeaweedFS</li>
                 <li>ClamAV malware scanner</li>
-                <li>Apache Tika and Tesseract OCR</li>
-                <li>PostgreSQL and ntfy</li>
+                <li>Apache Tika, Tesseract OCR, and ntfy</li>
               </ul>
             </div>
           </div>

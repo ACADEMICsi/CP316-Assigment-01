@@ -1,35 +1,24 @@
-# Task: build stage 1, authentication
+# Task: build Sprint 1, People & Authentication (Revision 3)
 
 ## Read first
-AGENTS.md, .agents/SKILLS.md, ARCHITECTURE.md, RULES.md, AUTH.md,
-then every SKILL.md under .agents/skills/ (unslop, Airbnb design, and others).
-List the skills you found. If one is missing, tell me; do not guess its content.
+`AGENTS.md`, `.agents/skills/problem-statement/SKILLS.md`, `.agents/ARCHITECTURE.md`, `.agents/rules/RULES.md`, `.agents/skills/auth/AUTH.md`, then every `SKILL.md` under `.agents/skills/`.
 
 ## Design direction
-- Priority when guidance conflicts: security and accessibility, AUTH.md, Airbnb design skill, Lasernet inspiration. Apply the unslop skill to code and text as it describes.
-- Inspiration: https://www.lasernetgroup.com/ landing page. View it if you can; if not, say so.
-- Borrow the ideas only: clear header, strong short hero headline with a product visual, role cards, alternating feature sections, generous space, structured footer.
-- Do not copy its logo, text, images, code or brand. Do not invent customers, testimonials, statistics or certifications.
+- Priority when guidance conflicts: security and accessibility, `AUTH.md`, Airbnb design skill, Lasernet inspiration. Apply `unslop` and `design-taste-frontend` guardrails (zero em-dashes, zero emojis, zero fake testimonials/stats/mockups).
+- Scope: **Construction company central document library** (6 departments, 6 collections + Sandbox, SeaweedFS quarantine/clean buckets, ClamAV, Tika, Tesseract OCR, ntfy).
 
 ## Landing page sections
-Header (Log in, Request access), hero, role cards (Staff, Administrator, External systems), how it works (Submit, Scan, Extract, Notify), alternating feature blocks, final call to action, footer.
+- Header (`Log in` — **no public "Request access"** button), hero with editorial visual, role breakdown (`Staff`, `Department heads & HR`, `System administrator`, `External systems`), how it works (`Submit`, `Scan`, `Extract`, `Notify`), alternating feature blocks (SeaweedFS quarantine + ClamAV; Tika + Tesseract OCR; attach by reference), final call to action (`Log in` + note that HR/Admin creates accounts), structured footer.
 
-## Login and registration UI
-- Split layout on desktop (form and short product panel), single column on phones.
+## Login & account setup UI
+- Split layout on desktop (form + editorial panel), single column on phones.
 - Visible labels, inline errors, show/hide password, loading state, disabled double submit.
-- Request access: name, email, department, reason. Set password: password, confirm, plain-language rules.
+- Screens: **Login**, **Forgot password**, **Set password** (15–64 char plain-language rules, spaces & paste allowed), **Overview**, and **HR/Admin People & Users** (create person with name, work email, department, position; update department/position; disable account; issue reset link).
 - Keyboard friendly, visible focus, good contrast. No fake social login buttons.
 
 ## Stack
-Backend: Java 21, Spring Boot, Spring Security, PostgreSQL, Flyway.
-Frontend: React, JavaScript, Vite, Tailwind CSS.
+- Backend: Java 21, Spring Boot, Maven, `application.properties`, Spring Security, PostgreSQL, Flyway.
+- Frontend: React, TypeScript, Vite, Tailwind CSS v4, `@phosphor-icons/react`.
+- Infra: `infra/docker-compose.yml` with all 6 pinned reused Docker components (PostgreSQL, SeaweedFS, ClamAV, Tika, Tesseract, ntfy).
 
-## How to work
-1. Show a short plan and wait for my approval.
-2. Add infra/docker-compose.yml for PostgreSQL only.
-3. Backend auth with tests.
-4. Landing page.
-5. Auth screens and admin approval screens.
-6. Run tests and builds; check desktop and phone widths.
-7. Report what works, what was not tested, and how to run it.
-Do not start document upload features.
+Do not start Sprint 3 document upload features in Sprint 1.

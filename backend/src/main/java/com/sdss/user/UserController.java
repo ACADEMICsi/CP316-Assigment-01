@@ -19,7 +19,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/users")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("@peopleAccess.canManagePeople(authentication)")
 public class UserController {
 
     private final UserAdminService userAdminService;
@@ -36,26 +36,26 @@ public class UserController {
     @PostMapping
     public ResponseEntity<AuthDtos.ActionLinkResponse> invite(
             @Valid @RequestBody AuthDtos.InviteUserRequest request,
-            @AuthenticationPrincipal JwtPrincipal admin
+            @AuthenticationPrincipal JwtPrincipal actor
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(userAdminService.inviteUser(request, admin.email()));
+                .body(userAdminService.inviteUser(request, actor.role(), actor.email()));
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<AuthDtos.UserSummary> update(
             @PathVariable UUID id,
             @Valid @RequestBody AuthDtos.UpdateUserRequest request,
-            @AuthenticationPrincipal JwtPrincipal admin
+            @AuthenticationPrincipal JwtPrincipal actor
     ) {
-        return ResponseEntity.ok(userAdminService.updateUser(id, request, admin.userId(), admin.email()));
+        return ResponseEntity.ok(userAdminService.updateUser(id, request, actor.userId(), actor.role(), actor.email()));
     }
 
     @PostMapping("/{id}/reset-link")
     public ResponseEntity<AuthDtos.ActionLinkResponse> createResetLink(
             @PathVariable UUID id,
-            @AuthenticationPrincipal JwtPrincipal admin
+            @AuthenticationPrincipal JwtPrincipal actor
     ) {
-        return ResponseEntity.ok(userAdminService.createResetLink(id, admin.email()));
+        return ResponseEntity.ok(userAdminService.createResetLink(id, actor.role(), actor.email()));
     }
 }

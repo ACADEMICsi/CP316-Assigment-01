@@ -1,5 +1,11 @@
 import { apiRequest } from './client';
-import type { UserRole, UserStatus, UserSummary } from './auth';
+import type { UserPosition, UserRole, UserStatus, UserSummary } from './auth';
+
+export interface DepartmentSummary {
+  id: string;
+  code: string;
+  name: string;
+}
 
 export interface ActionLinkResponse {
   user: UserSummary;
@@ -12,32 +18,21 @@ export interface ActionLinkResponse {
 export interface InviteUserPayload {
   name: string;
   email: string;
-  department?: string;
-  role: UserRole;
+  departmentCode: string;
+  position: UserPosition;
+  role?: UserRole;
 }
 
 export interface UpdateUserPayload {
   name?: string;
-  department?: string;
+  departmentCode?: string;
+  position?: UserPosition;
   role?: UserRole;
   status?: UserStatus;
 }
 
-export function listAccessRequests(status?: UserStatus): Promise<UserSummary[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : '';
-  return apiRequest<UserSummary[]>(`/api/v1/access-requests${query}`);
-}
-
-export function approveAccessRequest(id: string): Promise<ActionLinkResponse> {
-  return apiRequest<ActionLinkResponse>(`/api/v1/access-requests/${id}/approve`, {
-    method: 'POST',
-  });
-}
-
-export function rejectAccessRequest(id: string): Promise<UserSummary> {
-  return apiRequest<UserSummary>(`/api/v1/access-requests/${id}/reject`, {
-    method: 'POST',
-  });
+export function listDepartments(): Promise<DepartmentSummary[]> {
+  return apiRequest<DepartmentSummary[]>('/api/v1/departments');
 }
 
 export function listUsers(): Promise<UserSummary[]> {

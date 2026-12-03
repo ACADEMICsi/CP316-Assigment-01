@@ -1,16 +1,18 @@
 import { apiRequest } from './client';
 
 export type UserRole = 'ADMIN' | 'STAFF';
-export type UserStatus = 'PENDING' | 'INVITED' | 'ACTIVE' | 'REJECTED' | 'DISABLED';
+export type UserPosition = 'OFFICER' | 'HEAD' | 'SYSTEM_ADMIN';
+export type UserStatus = 'INVITED' | 'ACTIVE' | 'DISABLED' | 'PENDING' | 'REJECTED';
 
 export interface UserSummary {
   id: string;
   name: string;
   email: string;
+  departmentCode: string | null;
   department: string | null;
+  position: UserPosition;
   role: UserRole;
   status: UserStatus;
-  requestReason: string | null;
   createdAt: string;
 }
 
@@ -24,17 +26,26 @@ export interface MessageResponse {
   message: string;
 }
 
-export interface AccessRequestPayload {
-  name: string;
-  email: string;
-  department: string;
-  reason: string;
-}
-
 export interface SetupPasswordPayload {
   token: string;
   password: string;
   confirmPassword: string;
+}
+
+export function canManagePeople(user: UserSummary | null): boolean {
+  if (!user) return false;
+  return user.role === 'ADMIN' || user.departmentCode === 'HR';
+}
+
+export function formatPosition(position: UserPosition): string {
+  switch (position) {
+    case 'HEAD':
+      return 'Department Head';
+    case 'SYSTEM_ADMIN':
+      return 'System Administrator';
+    default:
+      return 'Officer';
+  }
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -64,15 +75,6 @@ export function logout(): Promise<MessageResponse> {
 
 export function getMe(): Promise<UserSummary> {
   return apiRequest<UserSummary>('/api/v1/auth/me');
-}
-
-export function submitAccessRequest(payload: AccessRequestPayload): Promise<MessageResponse> {
-  return apiRequest<MessageResponse>('/api/v1/auth/access-requests', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-    skipAuth: true,
-    skipRefreshRetry: true,
-  });
 }
 
 export function setupPassword(payload: SetupPasswordPayload): Promise<MessageResponse> {

@@ -1,0 +1,25 @@
+CREATE TABLE departments (
+    id UUID PRIMARY KEY,
+    code VARCHAR(40) NOT NULL UNIQUE,
+    name VARCHAR(120) NOT NULL UNIQUE
+);
+
+INSERT INTO departments (id, code, name) VALUES
+    ('11111111-1111-1111-1111-111111111101', 'MARKETING', 'Marketing'),
+    ('11111111-1111-1111-1111-111111111102', 'SALES_PROCUREMENT', 'Sales and Procurement'),
+    ('11111111-1111-1111-1111-111111111103', 'FINANCE', 'Finance'),
+    ('11111111-1111-1111-1111-111111111104', 'HR', 'HR'),
+    ('11111111-1111-1111-1111-111111111105', 'CONSTRUCTION', 'Construction'),
+    ('11111111-1111-1111-1111-111111111106', 'EXECUTIVES', 'Executives'),
+    ('11111111-1111-1111-1111-111111111107', 'ADMINISTRATION', 'Administration');
+
+ALTER TABLE users ADD COLUMN department_id UUID REFERENCES departments(id);
+ALTER TABLE users ADD COLUMN position VARCHAR(40) NOT NULL DEFAULT 'OFFICER';
+
+CREATE INDEX idx_users_department_id ON users (department_id);
+
+UPDATE users
+SET department_id = '11111111-1111-1111-1111-111111111107',
+    department = 'Administration',
+    position = 'SYSTEM_ADMIN'
+WHERE role = 'ADMIN' AND department_id IS NULL;
