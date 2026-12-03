@@ -21,9 +21,9 @@ Organisations accept digital documents without checking them for malware. This p
 | ID | Requirement |
 |---|---|
 | FR1 | Users log in; access depends on role (ADMIN, STAFF) |
-| FR2 | Staff and external systems submit documents (PDF, DOCX, TXT; max 10 MB) |
+| FR2 | Staff and external systems submit documents (`PDF`, `DOCX`, `TXT`, `PNG`, `JPG`/`JPEG`; max 10 MB) |
 | FR3 | Every file is scanned for malware; infected files are rejected and not stored |
-| FR4 | Text is extracted from clean documents |
+| FR4 | Text is extracted from clean documents using Apache Tika, with automatic OCR fallback to Tesseract OCR for scanned PDFs and image uploads |
 | FR5 | Users search documents by file name or content |
 | FR6 | Users are notified when a document is accepted or rejected |
 | FR7 | Administrators manage users and API keys |
@@ -44,12 +44,13 @@ Organisations accept digital documents without checking them for malware. This p
 | Component | Type | Runs | Interface | License | Source | Version |
 |---|---|---|---|---|---|---|
 | ClamAV | Reused | Docker | TCP 3310 | GPL v2 | github.com/Cisco-Talos/clamav | Record after pull |
-| Apache Tika Server | Reused | Docker | REST 9998 | Apache 2.0 | github.com/apache/tika | Record after pull |
+| Apache Tika Server | Reused | Docker (standard image, without bundled OCR) | REST 9998 | Apache 2.0 | github.com/apache/tika | Record after pull |
+| Tesseract OCR Server | Reused | Docker (`hertzg/tesseract-server`) | REST 8884 | Apache 2.0 (Tesseract) / MIT (server wrapper) | github.com/tesseract-ocr/tesseract & github.com/hertzg/tesseract-server | Record after pull |
 | ntfy | Reused | Docker | REST 8090 | Apache 2.0 / GPL v2 | github.com/binwiederhier/ntfy | Record after pull |
 | PostgreSQL | Reused | Docker | JDBC 5432 | PostgreSQL License | github.com/postgres/postgres | Record after pull |
 | Mailpit | Considered alternative | Not integrated | SMTP 1025 | MIT | github.com/axllent/mailpit | Record if tested |
-| Document Processing Service | New | Native, Java 21, Spring Boot | REST 8080 | Own | Group repo | 1.0.0 |
-| Web UI | New | Native, Node, React | Browser 5173 | Own | Group repo | 1.0.0 |
+| Document Processing Service | New | Native, Java 21, Spring Boot, Maven (`application.properties`) | REST 8080 | Own | Group repo | 1.0.0 |
+| Web UI | New | Native, Node, React, TypeScript, Vite | Browser 5173 | Own | Group repo | 1.0.0 |
 
 **Selection criteria:** documented API, open-source license, active maintenance, works with Java, runs locally, replaceable.
 
@@ -57,10 +58,11 @@ Organisations accept digital documents without checking them for malware. This p
 
 ```mermaid
 flowchart LR
-  UI[React Web UI] -->|REST + JWT| API[Document Processing Service]
+  UI[React + TS + Vite Web UI] -->|REST + JWT| API[Document Processing Service]
   EXT[External systems] -->|REST + API key| API
   API -->|VirusScanner: TCP| CLAM[ClamAV]
   API -->|TextExtractor: REST| TIKA[Apache Tika]
+  API -->|OcrExtractor: REST| TESS[Tesseract OCR]
   API -->|Notifier: REST| NTFY[ntfy]
   API -->|JDBC| DB[(PostgreSQL)]
   API -->|Webhook| EXT
@@ -71,6 +73,7 @@ This is an interaction overview. Draw the formal UML component diagram from it.
 ```java
 public interface VirusScanner { ScanResult scan(InputStream file); }
 public interface TextExtractor { String extract(InputStream file); }
+public interface OcrExtractor { String extractText(Path file, String mimeType); }
 public interface Notifier { void send(String topic, String title, String message); }
 ```
 
@@ -104,17 +107,21 @@ public interface Notifier { void send(String topic, String title, String message
 
 ## 9. Workflow and data flow
 
-1. The user or external system sends a file.
+1. The user or external system sends a file (`PDF`, `DOCX`, `TXT`, `PNG`, `JPG`/`JPEG`; max 10 MB).
 2. The service checks identity, file type and size.
-3. The file goes to a temporary folder.
+3. The file goes to a temporary quarantine folder.
 4. ClamAV scans it.
-5. Infected: delete the file, save status `REJECTED`, notify.
-6. Clean: Tika extracts the text.
-7. Save the file on disk, and its details and text in PostgreSQL. Status: `ACCEPTED`.
-8. Send an ntfy notification and, for external systems, a webhook.
+5. Infected: delete the file, save status `REJECTED`, notify, audit.
+6. Clean: extract text:
+   - `DOCX` / `TXT`: Apache Tika (`extraction_method = TIKA`).
+   - `PNG` / `JPG`: Tesseract OCR Server (`extraction_method = TESSERACT_OCR`).
+   - `PDF`: Apache Tika first; if extracted text is empty/insufficient (`< 20` trimmed chars, i.e., scanned PDF) or Tika fails, render PDF pages to PNG (via Apache PDFBox) and fall back to Tesseract OCR Server (`extraction_method = TESSERACT_OCR`).
+7. Save the file on disk, and its details, `extraction_method`, and text in PostgreSQL. Status: `ACCEPTED`.
+8. Send an ntfy notification and, for external systems, an HMAC-signed webhook.
 9. Write an audit log entry.
 
 Statuses: `RECEIVED`, `PENDING_SCAN`, `ACCEPTED`, `REJECTED`.
+Extraction methods: `TIKA`, `TESSERACT_OCR`, `PENDING`, `FAILED`.
 
 ## 10. REST API
 
@@ -138,7 +145,7 @@ External systems send the `X-API-Key` header and see only their own documents. D
 |---|---|
 | users | id, name, email, password_hash, role, active |
 | api_clients | id, name, key_hash, webhook_url, webhook_secret (encrypted), active |
-| documents | id, owner_user_id, api_client_id, file_name, type, size, path, status, text, created_at |
+| documents | id, owner_user_id, api_client_id, file_name, type, size, path, status, extraction_method, text, created_at |
 | notifications | id, document_id, channel, status, attempts |
 | audit_logs | id, actor, action, document_id, created_at |
 
@@ -146,36 +153,42 @@ External systems send the `X-API-Key` header and see only their own documents. D
 
 | Failure | System response |
 |---|---|
-| ClamAV down | Keep file in quarantine as `PENDING_SCAN`; retry |
-| Tika down or fails | Accept the clean file; mark text as missing; retry |
+| ClamAV down | Keep file in quarantine as `PENDING_SCAN` (not downloadable); retry |
+| Tika down or fails | Fall back to Tesseract OCR for PDFs if available; otherwise accept the clean file, mark `extraction_method = PENDING`, and retry |
+| Tesseract OCR down or fails | Accept the clean file, mark `extraction_method = PENDING`, and retry |
 | ntfy down | Keep the document result; retry notification |
 | Webhook fails | Retry up to 3 times; log it |
-| Database down | Return 503; delete the temporary file |
-| Invalid type or size | Return 400 or 413 |
+| Database down | Return `503`; delete the temporary file |
+| Invalid type or size | Return `400` or `413` |
 
 ## 13. Integration tests
 
 | ID | Test | Expected |
 |---|---|---|
-| T1 | Upload clean PDF | `ACCEPTED`, text searchable, notification sent |
-| T2 | Upload EICAR test file as TXT | `REJECTED`, file deleted |
-| T3 | Upload with ClamAV stopped | `PENDING_SCAN`, not downloadable |
-| T4 | Upload with Tika stopped | `ACCEPTED`, text retried later |
-| T5 | Call API with wrong key | 401 |
+| T1 | Upload clean digital PDF | `ACCEPTED`, `extraction_method = TIKA`, text searchable, notification sent |
+| T2 | Upload EICAR test file as TXT | `REJECTED`, file deleted, notification sent |
+| T3 | Upload with ClamAV stopped | `PENDING_SCAN`, not downloadable; retried when ClamAV recovers |
+| T4 | Upload digital DOCX/PDF with Tika stopped | `ACCEPTED`, `extraction_method = PENDING` (or OCR fallback for PDF), retried later |
+| T5 | Call API with wrong `X-API-Key` | `401` |
+| T6 | Upload scanned image-only PDF and PNG/JPG image | `ACCEPTED`, `extraction_method = TESSERACT_OCR`, OCR text searchable |
+| T7 | Upload scanned PDF/image with Tesseract stopped | `ACCEPTED`, `extraction_method = PENDING`, retried when Tesseract recovers |
 
 ## 14. Run setup
 
-- **Docker:** ClamAV, Tika, ntfy, PostgreSQL (pin image versions).
-- **Native:** Spring Boot with Java 21, React with Node.
-- Keep passwords and secrets in environment variables.
+- **Docker:** PostgreSQL (`5432`), ClamAV (`3310`), Apache Tika (`9998`, standard image), Tesseract OCR Server (`8884`, `hertzg/tesseract-server`), ntfy (`8090`) — pin all image versions.
+- **Native Backend:** Java 21, Spring Boot, Maven (`pom.xml`), `application.properties` on port `8080`.
+- **Native Frontend:** Node, React, TypeScript, Vite on port `5173`.
+- Keep passwords and secrets in environment variables (never commit `.env`).
 - ntfy: use access control and hard-to-guess topics outside a local demo.
 
-## 15. Build order
+## 15. Sprint build order (module-wise: Backend + Frontend + Deliverables)
 
-1. Docker services
-2. Login and upload
-3. ClamAV, Tika and ntfy adapters
-4. Search and admin screens
-5. API keys and webhooks
-6. Failure handling and tests
-7. Report, diagram and evidence
+Each sprint delivers both its backend module and matching React/TypeScript UI on a dedicated feature branch merged to `main` via reviewed Pull Request (see `CONTRIBUTING.md`):
+
+1. **Sprint 0 — Specs, Manual Docker Infra & Skeleton:** Update specs/workflow, manually pull & smoke-test all 5 Docker services (capture Task 4(i) screenshots), draw UML Component Diagram, scaffold Maven Spring Boot & Vite React-TS shells.
+2. **Sprint 1 — Authentication & User Management:** JWT login, BCrypt, role guards, `/api/v1/users` + React Login & Admin Users UI.
+3. **Sprint 2 — Upload, Quarantine & ClamAV Scanning:** File validation, quarantine/local storage, `ClamAvAdapter`, `/api/v1/documents` upload/status/download + React Upload & Documents UI (`T2`, `T3`).
+4. **Sprint 3 — Text Extraction (Tika), OCR Fallback (Tesseract) & Search:** `TikaAdapter`, `TesseractOcrAdapter` + PDFBox PDF-to-PNG rendering, search endpoint + React Search & Document Detail/OCR Preview UI (`T1`, `T4`, `T6`, `T7`).
+5. **Sprint 4 — Notifications (ntfy), API Keys & HMAC Webhooks:** `NtfyAdapter`, `X-API-Key` auth, `HttpWebhookAdapter`, `/api/v1/api-clients` + React Admin API Clients UI (`T5`).
+6. **Sprint 5 — Audit Logs, Component Health & Retry Resilience:** `/api/v1/audit-logs`, live `/api/v1/health` probing all 5 components, `@Scheduled` retry jobs + React Admin Audit Logs & Health Dashboard UI.
+7. **Sprint 6 — Technical Report & Live Demo Rehearsal:** Finalize ≤15-page report, appendices, evidence bundle, and 5-member live demo script.

@@ -1,2 +1,2 @@
 # Frontend
-React (JavaScript). Runs natively on port 5173.
+React, TypeScript, and Vite. Runs natively on port `5173`.

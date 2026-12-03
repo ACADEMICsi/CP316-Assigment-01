@@ -1,2 +1,2 @@
 # Backend
-Java 21 and Spring Boot. Runs natively on port 8080.
+Java 21, Spring Boot, Maven, and `application.properties`. Runs natively on port `8080`.

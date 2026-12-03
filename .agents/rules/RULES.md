@@ -6,28 +6,30 @@
 - Never claim something works without running it. Report failures honestly.
 - Never invent versions, licenses, test results or evidence.
 
-## Backend (Java 21, Spring Boot, runs natively)
+## Backend (Java 21, Spring Boot, Maven, `application.properties`, runs natively)
 - Flow: controller -> service -> repository or port.
 - Business modules use port interfaces, never adapter classes.
+- Use Maven (`pom.xml`) and `application.properties` (not YAML).
 - Use DTOs in the API and validate all input.
 - Handle errors in one global handler.
 - Set timeouts on every external call.
 - Use database migrations; do not edit applied ones.
 
-## Frontend (React, JavaScript, runs natively)
-- Use function components and hooks.
-- Keep API calls in src/api.
+## Frontend (React, TypeScript, Vite, runs natively)
+- Use function components, hooks, and strict TypeScript types.
+- Keep API calls in `src/api`.
 - Show loading and error states.
 - The frontend talks only to the backend.
 
 ## Security
-- No secrets in Git. Use environment variables and keep .env.example updated.
+- No secrets in Git. Use environment variables and keep `.env.example` updated.
 - Never accept an unscanned file. Never trust file names from users.
 - Check roles and ownership in the backend.
 
 ## Testing and Git
-- Add tests for new behaviour and cover T1-T5 in SKILLS.md.
-- Use feature branches and small commits (feat:, fix:, docs:, test:).
+- Add tests for new behaviour and cover `T1`–`T7` in `SKILLS.md`.
+- Follow the sprint feature-branch, PR review, and Conventional Commits workflow in `CONTRIBUTING.md`.
+- Never push sprint feature code directly to `main`; merge only via reviewed Pull Requests after testing.
 - Update the docs when behaviour changes.
 
 ## Done means
