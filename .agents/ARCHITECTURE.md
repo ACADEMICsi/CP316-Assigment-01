@@ -25,9 +25,9 @@ flowchart TD
 |---|---|
 | document | Upload, status, search, processing; `VirusScanner`, `TextExtractor`, `OcrExtractor`, `FileStorage` ports |
 | user | Login, users, API clients |
-| notification | Notifications and retries; `Notifier` and `WebhookSender` ports |
+| notification | Notifications, transactional email (`EmailSender`), and retries; `Notifier`, `EmailSender`, and `WebhookSender` ports |
 | audit | Audit logs |
-| integration | Adapters: `clamav`, `tika`, `tesseract`, `ntfy`, `webhook`, `storage` |
+| integration | Adapters: `clamav`, `tika`, `tesseract`, `ntfy`, `resend`, `webhook`, `storage` |
 | common | Security, errors, configuration (`application.properties`), health |
 
 Database access uses Spring Data repositories inside each module.
