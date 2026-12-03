@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
+import { canManagePeople } from '../api/auth';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AuthSplitLayout } from '../components/AuthSplitLayout';
@@ -22,7 +23,7 @@ export function LoginPage() {
     if (submitting) return;
 
     const nextFieldErrors: Record<string, string> = {};
-    if (!email.trim()) nextFieldErrors.email = 'Enter your email address';
+    if (!email.trim()) nextFieldErrors.email = 'Enter your work email address';
     if (!password) nextFieldErrors.password = 'Enter your password';
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
@@ -35,7 +36,7 @@ export function LoginPage() {
 
     try {
       const user = await login(email.trim(), password);
-      navigate(user.role === 'ADMIN' ? '/admin/access-requests' : '/dashboard', { replace: true });
+      navigate(canManagePeople(user) ? '/admin/users' : '/dashboard', { replace: true });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -51,7 +52,9 @@ export function LoginPage() {
   return (
     <AuthSplitLayout
       title="Log in"
-      subtitle="Sign in with your approved organisational account."
+      subtitle="Sign in with your company-issued SDSS account."
+      panelTitle="Central document library for your company"
+      panelSummary="Access is granted by department and position. Every file is stored in SeaweedFS quarantine, scanned with ClamAV, and indexed with Apache Tika and Tesseract OCR."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {error && (
@@ -65,7 +68,7 @@ export function LoginPage() {
 
         <div>
           <label htmlFor="login-email" className="block text-sm font-medium text-[#222222] mb-1.5">
-            Email address
+            Work email
           </label>
           <input
             id="login-email"
@@ -77,7 +80,7 @@ export function LoginPage() {
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
             className="sdss-input"
-            placeholder="name@organisation.org"
+            placeholder="name@company.com"
           />
           {fieldErrors.email && (
             <p id="login-email-error" className="mt-1.5 text-sm text-[#c13515]">
@@ -135,15 +138,7 @@ export function LoginPage() {
         </button>
 
         <div className="border-t border-[#ebebeb] pt-5 text-sm text-[#6a6a6a]">
-          <p>
-            Need an account?{' '}
-            <Link
-              to="/request-access"
-              className="font-medium text-[#222222] underline underline-offset-2 hover:text-[#e00b41]"
-            >
-              Request access
-            </Link>
-          </p>
+          <p>New employee? Ask HR or your system administrator for a one-time account setup link.</p>
         </div>
       </form>
     </AuthSplitLayout>

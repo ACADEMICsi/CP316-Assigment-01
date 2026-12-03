@@ -6,10 +6,10 @@ import {
   List,
   ShieldCheck,
   SignOut,
-  UserCheck,
   Users,
   X,
 } from '@phosphor-icons/react';
+import { canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 
 interface AppShellProps {
@@ -30,10 +30,9 @@ export function AppShell({ title, description, actions, children }: AppShellProp
   }
 
   const navLinks = [
-    { to: '/dashboard', label: 'Overview', icon: House, adminOnly: false },
-    { to: '/admin/access-requests', label: 'Access requests', icon: UserCheck, adminOnly: true },
-    { to: '/admin/users', label: 'Users', icon: Users, adminOnly: true },
-  ].filter((item) => !item.adminOnly || user?.role === 'ADMIN');
+    { to: '/dashboard', label: 'Overview', icon: House, peopleManagerOnly: false },
+    { to: '/admin/users', label: 'People', icon: Users, peopleManagerOnly: true },
+  ].filter((item) => !item.peopleManagerOnly || canManagePeople(user));
 
   return (
     <div className="min-h-[100dvh] bg-[#f7f7f7] text-[#222222] lg:flex">
@@ -73,7 +72,11 @@ export function AppShell({ title, description, actions, children }: AppShellProp
         <div className="border-t border-[#ebebeb] pt-4 px-2">
           <p className="truncate text-sm font-medium text-[#222222]">{user?.name}</p>
           <p className="truncate text-xs text-[#6a6a6a]">{user?.email}</p>
-          <p className="mt-1 text-xs font-medium text-[#6a6a6a]">{user?.role}</p>
+          {user && (
+            <p className="mt-1 text-xs font-medium text-[#6a6a6a]">
+              {user.department || 'Unassigned'} | {formatPosition(user.position)}
+            </p>
+          )}
           <button
             type="button"
             onClick={handleSignOut}

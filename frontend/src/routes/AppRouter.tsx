@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import type { UserRole } from '../api/auth';
+import { canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
-import { AdminAccessRequestsPage } from '../pages/AdminAccessRequestsPage';
 import { AdminUsersPage } from '../pages/AdminUsersPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
-import { RequestAccessPage } from '../pages/RequestAccessPage';
-import { RequestSubmittedPage } from '../pages/RequestSubmittedPage';
 import { SetPasswordPage } from '../pages/SetPasswordPage';
 
-function RequireAuth({ children, role }: { children: ReactNode; role?: UserRole }) {
+function RequireAuth({
+  children,
+  peopleManagerOnly = false,
+}: {
+  children: ReactNode;
+  peopleManagerOnly?: boolean;
+}) {
   const { user, initializing } = useAuth();
 
   if (initializing) {
@@ -27,7 +30,7 @@ function RequireAuth({ children, role }: { children: ReactNode; role?: UserRole 
     return <Navigate to="/login" replace />;
   }
 
-  if (role && user.role !== role) {
+  if (peopleManagerOnly && !canManagePeople(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -41,8 +44,6 @@ export function AppRouter() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/request-access" element={<RequestAccessPage />} />
-        <Route path="/request-submitted" element={<RequestSubmittedPage />} />
         <Route path="/set-password" element={<SetPasswordPage />} />
         <Route
           path="/dashboard"
@@ -53,17 +54,9 @@ export function AppRouter() {
           }
         />
         <Route
-          path="/admin/access-requests"
-          element={
-            <RequireAuth role="ADMIN">
-              <AdminAccessRequestsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
           path="/admin/users"
           element={
-            <RequireAuth role="ADMIN">
+            <RequireAuth peopleManagerOnly>
               <AdminUsersPage />
             </RequireAuth>
           }
