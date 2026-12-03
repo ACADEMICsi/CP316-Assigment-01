@@ -20,6 +20,7 @@ public class AdminBootstrapRunner implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(AdminBootstrapRunner.class);
 
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final String adminEmail;
@@ -27,12 +28,14 @@ public class AdminBootstrapRunner implements ApplicationRunner {
 
     public AdminBootstrapRunner(
             UserRepository userRepository,
+            DepartmentRepository departmentRepository,
             PasswordEncoder passwordEncoder,
             AuditService auditService,
             @Value("${sdss.admin.email:}") String adminEmail,
             @Value("${sdss.admin.password:}") String adminPassword
     ) {
         this.userRepository = userRepository;
+        this.departmentRepository = departmentRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.adminEmail = adminEmail;
@@ -58,15 +61,18 @@ public class AdminBootstrapRunner implements ApplicationRunner {
             return;
         }
 
+        Department adminDept = departmentRepository.findByCodeIgnoreCase("ADMINISTRATION").orElse(null);
+
         User admin = new User(
                 UUID.randomUUID(),
                 "System Administrator",
                 normalizedEmail,
-                "Administration",
+                adminDept != null ? adminDept.getId() : null,
+                adminDept != null ? adminDept.getName() : "Administration",
+                UserPosition.SYSTEM_ADMIN,
                 passwordEncoder.encode(adminPassword),
                 UserRole.ADMIN,
                 UserStatus.ACTIVE,
-                null,
                 Instant.now()
         );
         userRepository.save(admin);

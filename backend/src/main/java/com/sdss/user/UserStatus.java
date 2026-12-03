@@ -1,9 +1,10 @@
 package com.sdss.user;
 
 public enum UserStatus {
-    PENDING,
     INVITED,
     ACTIVE,
-    REJECTED,
-    DISABLED
+    DISABLED,
+    // Legacy statuses retained only so existing dev DB rows remain readable.
+    PENDING,
+    REJECTED
 }

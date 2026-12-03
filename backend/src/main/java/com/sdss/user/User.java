@@ -23,8 +23,15 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @Column(name = "department_id")
+    private UUID departmentId;
+
     @Column(length = 120)
     private String department;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 40)
+    private UserPosition position;
 
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
@@ -50,21 +57,23 @@ public class User {
             UUID id,
             String name,
             String email,
+            UUID departmentId,
             String department,
+            UserPosition position,
             String passwordHash,
             UserRole role,
             UserStatus status,
-            String requestReason,
             Instant createdAt
     ) {
         this.id = id;
         this.name = name;
         this.email = email;
+        this.departmentId = departmentId;
         this.department = department;
+        this.position = position;
         this.passwordHash = passwordHash;
         this.role = role;
         this.status = status;
-        this.requestReason = requestReason;
         this.createdAt = createdAt;
     }
 
@@ -84,12 +93,28 @@ public class User {
         return email;
     }
 
+    public UUID getDepartmentId() {
+        return departmentId;
+    }
+
+    public void setDepartmentId(UUID departmentId) {
+        this.departmentId = departmentId;
+    }
+
     public String getDepartment() {
         return department;
     }
 
     public void setDepartment(String department) {
         this.department = department;
+    }
+
+    public UserPosition getPosition() {
+        return position;
+    }
+
+    public void setPosition(UserPosition position) {
+        this.position = position;
     }
 
     public String getPasswordHash() {

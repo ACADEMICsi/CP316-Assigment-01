@@ -13,12 +13,15 @@ import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class UserAdminService {
 
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final AccountTokenRepository accountTokenRepository;
     private final AuthService authService;
     private final AuditService auditService;
@@ -28,6 +31,7 @@ public class UserAdminService {
 
     public UserAdminService(
             UserRepository userRepository,
+            DepartmentRepository departmentRepository,
             AccountTokenRepository accountTokenRepository,
             AuthService authService,
             AuditService auditService,
@@ -36,6 +40,7 @@ public class UserAdminService {
             @Value("${sdss.frontend.base-url:http://localhost:5173}") String frontendBaseUrl
     ) {
         this.userRepository = userRepository;
+        this.departmentRepository = departmentRepository;
         this.accountTokenRepository = accountTokenRepository;
         this.authService = authService;
         this.auditService = auditService;
@@ -45,83 +50,56 @@ public class UserAdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<AuthDtos.UserSummary> listAccessRequests(UserStatus statusFilter) {
-        List<User> users = (statusFilter != null)
-                ? userRepository.findByStatusOrderByCreatedAtDesc(statusFilter)
-                : userRepository.findByRequestReasonIsNotNullOrderByCreatedAtDesc();
-        return users.stream().map(AuthDtos.UserSummary::from).toList();
-    }
-
-    @Transactional
-    public AuthDtos.ActionLinkResponse approveAccessRequest(UUID userId, String adminEmail) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Access request not found"));
-
-        if (user.getStatus() != UserStatus.PENDING) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Only pending access requests can be approved");
-        }
-
-        user.setStatus(UserStatus.INVITED);
-        userRepository.save(user);
-
-        IssuedToken issued = issueAccountToken(user.getId(), AccountTokenType.SETUP);
-        String setupUrl = buildSetPasswordUrl(issued.rawToken());
-        EmailSendResult emailResult = sendAccountLinkEmail(
-                user,
-                "Your SDSS access request was approved",
-                "Your request to join the Secure Document Submission System has been approved. Use the one-time link below to set your password and activate your account.",
-                "Set your password",
-                setupUrl
-        );
-
-        auditService.recordAuth(
-                adminEmail,
-                "ACCESS_REQUEST_APPROVED",
-                "Approved access request for " + user.getEmail() + (emailResult.sent() ? " (email sent)" : " (manual link)")
-        );
-        return buildActionLinkResponse(user, setupUrl, issued.expiresAt(), emailResult);
-    }
-
-    @Transactional
-    public AuthDtos.UserSummary rejectAccessRequest(UUID userId, String adminEmail) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Access request not found"));
-
-        if (user.getStatus() != UserStatus.PENDING) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Only pending access requests can be rejected");
-        }
-
-        user.setStatus(UserStatus.REJECTED);
-        userRepository.save(user);
-        auditService.recordAuth(adminEmail, "ACCESS_REQUEST_REJECTED", "Rejected access request for " + user.getEmail());
-        return AuthDtos.UserSummary.from(user);
+    public List<AuthDtos.DepartmentSummary> listDepartments() {
+        return departmentRepository.findAllByOrderByNameAsc()
+                .stream()
+                .map(AuthDtos.DepartmentSummary::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<AuthDtos.UserSummary> listUsers() {
+        Map<UUID, String> deptCodes = departmentRepository.findAll()
+                .stream()
+                .collect(Collectors.toMap(Department::getId, Department::getCode));
+
         return userRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(AuthDtos.UserSummary::from)
+                .map(u -> AuthDtos.UserSummary.from(u, u.getDepartmentId() != null ? deptCodes.get(u.getDepartmentId()) : null))
                 .toList();
     }
 
     @Transactional
-    public AuthDtos.ActionLinkResponse inviteUser(AuthDtos.InviteUserRequest req, String adminEmail) {
-        String email = AuthService.normalizeEmail(req.email());
-        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, "A user with this email already exists");
+    public AuthDtos.ActionLinkResponse inviteUser(
+            AuthDtos.InviteUserRequest req,
+            String actorRole,
+            String actorEmail
+    ) {
+        boolean actorIsAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actorRole);
+        UserRole assignedRole = req.role() != null ? req.role() : UserRole.STAFF;
+
+        if (!actorIsAdmin && (assignedRole == UserRole.ADMIN || req.position() == UserPosition.SYSTEM_ADMIN)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can create administrator accounts");
         }
 
-        String dept = (req.department() == null || req.department().isBlank()) ? null : req.department().trim();
+        String email = AuthService.normalizeEmail(req.email());
+        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "A user with this work email already exists");
+        }
+
+        Department department = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown department: " + req.departmentCode()));
+
         User user = new User(
                 UUID.randomUUID(),
                 req.name().trim(),
                 email,
-                dept,
+                department.getId(),
+                department.getName(),
+                req.position(),
                 null,
-                req.role(),
+                assignedRole,
                 UserStatus.INVITED,
-                null,
                 Instant.now()
         );
         userRepository.save(user);
@@ -130,39 +108,64 @@ public class UserAdminService {
         String setupUrl = buildSetPasswordUrl(issued.rawToken());
         EmailSendResult emailResult = sendAccountLinkEmail(
                 user,
-                "You have been invited to SDSS",
-                "An administrator has invited you to the Secure Document Submission System as " + user.getRole() + ". Use the one-time link below to set your password and activate your account.",
+                "Your SDSS account is ready",
+                "You have been onboarded to the company Secure Document Submission System in " + department.getName()
+                        + " (" + formatPosition(user.getPosition()) + "). Use the one-time link below to set your password and activate your account.",
                 "Set your password",
                 setupUrl
         );
 
         auditService.recordAuth(
-                adminEmail,
-                "USER_INVITED",
-                "Invited " + user.getEmail() + " as " + user.getRole() + (emailResult.sent() ? " (email sent)" : " (manual link)")
+                actorEmail,
+                "USER_ONBOARDED",
+                "Onboarded " + user.getEmail() + " into " + department.getCode() + " as " + user.getPosition()
+                        + (emailResult.sent() ? " (email sent)" : " (manual link)")
         );
-        return buildActionLinkResponse(user, setupUrl, issued.expiresAt(), emailResult);
+        return buildActionLinkResponse(user, department.getCode(), setupUrl, issued.expiresAt(), emailResult);
     }
 
     @Transactional
-    public AuthDtos.UserSummary updateUser(UUID userId, AuthDtos.UpdateUserRequest req, UUID adminId, String adminEmail) {
+    public AuthDtos.UserSummary updateUser(
+            UUID userId,
+            AuthDtos.UpdateUserRequest req,
+            UUID actorId,
+            String actorRole,
+            String actorEmail
+    ) {
+        boolean actorIsAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actorRole);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (!actorIsAdmin && user.getRole() == UserRole.ADMIN) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can modify administrator accounts");
+        }
 
         if (req.name() != null && !req.name().isBlank()) {
             user.setName(req.name().trim());
         }
-        if (req.department() != null) {
-            user.setDepartment(req.department().isBlank() ? null : req.department().trim());
+        if (req.departmentCode() != null && !req.departmentCode().isBlank()) {
+            Department department = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown department: " + req.departmentCode()));
+            user.setDepartmentId(department.getId());
+            user.setDepartment(department.getName());
+        }
+        if (req.position() != null) {
+            if (!actorIsAdmin && req.position() == UserPosition.SYSTEM_ADMIN) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can assign the system administrator position");
+            }
+            user.setPosition(req.position());
         }
         if (req.role() != null) {
-            if (user.getId().equals(adminId) && req.role() != UserRole.ADMIN) {
+            if (!actorIsAdmin) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can change roles");
+            }
+            if (user.getId().equals(actorId) && req.role() != UserRole.ADMIN) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "You cannot remove your own administrator role");
             }
             user.setRole(req.role());
         }
         if (req.status() != null) {
-            if (user.getId().equals(adminId) && req.status() == UserStatus.DISABLED) {
+            if (user.getId().equals(actorId) && req.status() == UserStatus.DISABLED) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "You cannot disable your own account");
             }
             if (req.status() == UserStatus.ACTIVE && (user.getPasswordHash() == null || user.getPasswordHash().isBlank())) {
@@ -171,22 +174,26 @@ public class UserAdminService {
             user.setStatus(req.status());
             if (req.status() == UserStatus.DISABLED) {
                 authService.revokeAllRefreshTokensForUser(user.getId(), Instant.now());
-                auditService.recordAuth(adminEmail, "USER_DISABLED", "Disabled account " + user.getEmail());
+                auditService.recordAuth(actorEmail, "USER_DISABLED", "Disabled account " + user.getEmail());
             }
         }
 
         userRepository.save(user);
-        auditService.recordAuth(adminEmail, "USER_UPDATED", "Updated user " + user.getEmail());
-        return AuthDtos.UserSummary.from(user);
+        auditService.recordAuth(actorEmail, "USER_UPDATED", "Updated user " + user.getEmail() + " (" + user.getDepartment() + ", " + user.getPosition() + ")");
+        return authService.toSummary(user);
     }
 
     @Transactional
-    public AuthDtos.ActionLinkResponse createResetLink(UUID userId, String adminEmail) {
+    public AuthDtos.ActionLinkResponse createResetLink(UUID userId, String actorRole, String actorEmail) {
+        boolean actorIsAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actorRole);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
 
+        if (!actorIsAdmin && user.getRole() == UserRole.ADMIN) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can reset administrator passwords");
+        }
         if (user.getStatus() == UserStatus.REJECTED || user.getStatus() == UserStatus.DISABLED) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot create a reset link for a rejected or disabled account");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot create a reset link for a disabled account");
         }
 
         authService.revokeAllRefreshTokensForUser(user.getId(), Instant.now());
@@ -195,17 +202,20 @@ public class UserAdminService {
         EmailSendResult emailResult = sendAccountLinkEmail(
                 user,
                 "Reset your SDSS password",
-                "An administrator created a one-time password reset link for your Secure Document Submission System account. Use the link below to choose a new password.",
+                "A one-time password reset link was created for your Secure Document Submission System account. Use the link below to choose a new password.",
                 "Reset password",
                 resetUrl
         );
 
+        String deptCode = user.getDepartmentId() != null
+                ? departmentRepository.findById(user.getDepartmentId()).map(Department::getCode).orElse(null)
+                : null;
         auditService.recordAuth(
-                adminEmail,
+                actorEmail,
                 "PASSWORD_RESET_LINK_CREATED",
                 "Created reset link for " + user.getEmail() + (emailResult.sent() ? " (email sent)" : " (manual link)")
         );
-        return buildActionLinkResponse(user, resetUrl, issued.expiresAt(), emailResult);
+        return buildActionLinkResponse(user, deptCode, resetUrl, issued.expiresAt(), emailResult);
     }
 
     private EmailSendResult sendAccountLinkEmail(
@@ -248,6 +258,7 @@ public class UserAdminService {
 
     private AuthDtos.ActionLinkResponse buildActionLinkResponse(
             User user,
+            String deptCode,
             String url,
             Instant expiresAt,
             EmailSendResult emailResult
@@ -256,7 +267,7 @@ public class UserAdminService {
                 ? "Email sent to " + user.getEmail()
                 : (emailResult.failureReason() != null ? emailResult.failureReason() : "Email could not be delivered");
         return new AuthDtos.ActionLinkResponse(
-                AuthDtos.UserSummary.from(user),
+                AuthDtos.UserSummary.from(user, deptCode),
                 url,
                 expiresAt,
                 emailResult.sent(),
@@ -289,6 +300,14 @@ public class UserAdminService {
 
     private String buildSetPasswordUrl(String rawToken) {
         return frontendBaseUrl + "/set-password?token=" + rawToken;
+    }
+
+    private String formatPosition(UserPosition position) {
+        return switch (position) {
+            case HEAD -> "Department Head";
+            case OFFICER -> "Officer";
+            case SYSTEM_ADMIN -> "System Administrator";
+        };
     }
 
     private record IssuedToken(String rawToken, Instant expiresAt) {

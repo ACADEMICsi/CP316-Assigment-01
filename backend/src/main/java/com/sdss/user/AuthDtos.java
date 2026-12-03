@@ -23,26 +23,6 @@ public final class AuthDtos {
     ) {
     }
 
-    public record AccessRequestSubmission(
-            @NotBlank(message = "Full name is required")
-            @Size(max = 120, message = "Name must be 120 characters or fewer")
-            String name,
-
-            @NotBlank(message = "Email is required")
-            @Email(message = "Enter a valid email address")
-            @Size(max = 255, message = "Email must be 255 characters or fewer")
-            String email,
-
-            @NotBlank(message = "Department is required")
-            @Size(max = 120, message = "Department must be 120 characters or fewer")
-            String department,
-
-            @NotBlank(message = "Reason for access is required")
-            @Size(min = 10, max = 1000, message = "Provide a brief reason between 10 and 1000 characters")
-            String reason
-    ) {
-    }
-
     public record SetupPasswordRequest(
             @NotBlank(message = "Setup token is required")
             String token,
@@ -67,15 +47,18 @@ public final class AuthDtos {
             @Size(max = 120, message = "Name must be 120 characters or fewer")
             String name,
 
-            @NotBlank(message = "Email is required")
+            @NotBlank(message = "Work email is required")
             @Email(message = "Enter a valid email address")
             @Size(max = 255, message = "Email must be 255 characters or fewer")
             String email,
 
-            @Size(max = 120, message = "Department must be 120 characters or fewer")
-            String department,
+            @NotBlank(message = "Department is required")
+            @Size(max = 40, message = "Department code is invalid")
+            String departmentCode,
 
-            @NotNull(message = "Role is required")
+            @NotNull(message = "Position is required")
+            UserPosition position,
+
             UserRole role
     ) {
     }
@@ -84,8 +67,10 @@ public final class AuthDtos {
             @Size(max = 120, message = "Name must be 120 characters or fewer")
             String name,
 
-            @Size(max = 120, message = "Department must be 120 characters or fewer")
-            String department,
+            @Size(max = 40, message = "Department code is invalid")
+            String departmentCode,
+
+            UserPosition position,
 
             UserRole role,
 
@@ -93,25 +78,37 @@ public final class AuthDtos {
     ) {
     }
 
+    public record DepartmentSummary(
+            UUID id,
+            String code,
+            String name
+    ) {
+        public static DepartmentSummary from(Department department) {
+            return new DepartmentSummary(department.getId(), department.getCode(), department.getName());
+        }
+    }
+
     public record UserSummary(
             UUID id,
             String name,
             String email,
+            String departmentCode,
             String department,
+            UserPosition position,
             UserRole role,
             UserStatus status,
-            String requestReason,
             Instant createdAt
     ) {
-        public static UserSummary from(User user) {
+        public static UserSummary from(User user, String departmentCode) {
             return new UserSummary(
                     user.getId(),
                     user.getName(),
                     user.getEmail(),
+                    departmentCode,
                     user.getDepartment(),
+                    user.getPosition(),
                     user.getRole(),
                     user.getStatus(),
-                    user.getRequestReason(),
                     user.getCreatedAt()
             );
         }

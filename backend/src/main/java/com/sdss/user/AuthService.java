@@ -24,6 +24,7 @@ public class AuthService {
     private static final String GENERIC_LOGIN_ERROR = "Invalid email or password";
 
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final AccountTokenRepository accountTokenRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
@@ -39,6 +40,7 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
+            DepartmentRepository departmentRepository,
             AccountTokenRepository accountTokenRepository,
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
@@ -52,6 +54,7 @@ public class AuthService {
             @Value("${sdss.frontend.base-url:http://localhost:5173}") String frontendBaseUrl
     ) {
         this.userRepository = userRepository;
+        this.departmentRepository = departmentRepository;
         this.accountTokenRepository = accountTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -149,33 +152,7 @@ public class AuthService {
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Account is not active");
         }
-        return AuthDtos.UserSummary.from(user);
-    }
-
-    @Transactional
-    public void submitAccessRequest(AuthDtos.AccessRequestSubmission req, String clientIp) {
-        rateLimiter.checkAccessRequestAllowed(clientIp);
-        String email = normalizeEmail(req.email());
-
-        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            // Return identical response to caller to avoid account enumeration.
-            auditService.recordAuth(email, "ACCESS_REQUEST_DUPLICATE", "Duplicate access request ignored");
-            return;
-        }
-
-        User user = new User(
-                UUID.randomUUID(),
-                req.name().trim(),
-                email,
-                req.department().trim(),
-                null,
-                UserRole.STAFF,
-                UserStatus.PENDING,
-                req.reason().trim(),
-                Instant.now()
-        );
-        userRepository.save(user);
-        auditService.recordAuth(email, "ACCESS_REQUEST_SUBMITTED", "Access request created for department: " + user.getDepartment());
+        return toSummary(user);
     }
 
     @Transactional
@@ -197,7 +174,7 @@ public class AuthService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This link is invalid or has expired"));
 
         if (user.getStatus() == UserStatus.DISABLED || user.getStatus() == UserStatus.REJECTED) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This account cannot be activated. Contact an administrator");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This account cannot be activated. Contact HR or an administrator");
         }
 
         passwordPolicyValidator.validate(req.password(), user.getEmail());
@@ -293,9 +270,19 @@ public class AuthService {
         AuthDtos.AuthResponse response = new AuthDtos.AuthResponse(
                 accessToken,
                 jwtService.getExpirationSeconds(),
-                AuthDtos.UserSummary.from(user)
+                toSummary(user)
         );
         return new SessionBundle(response, rawRefreshToken);
+    }
+
+    public AuthDtos.UserSummary toSummary(User user) {
+        String deptCode = null;
+        if (user.getDepartmentId() != null) {
+            deptCode = departmentRepository.findById(user.getDepartmentId())
+                    .map(Department::getCode)
+                    .orElse(null);
+        }
+        return AuthDtos.UserSummary.from(user, deptCode);
     }
 
     public void revokeAllRefreshTokensForUser(UUID userId, Instant now) {

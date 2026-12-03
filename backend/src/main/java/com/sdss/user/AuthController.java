@@ -23,8 +23,6 @@ import java.time.Duration;
 public class AuthController {
 
     public static final String REFRESH_COOKIE_NAME = "sdss_refresh";
-    private static final String ACCESS_REQUEST_CONFIRMATION =
-            "Your request has been recorded. An administrator will review it and send you a setup link if approved.";
     private static final String FORGOT_PASSWORD_CONFIRMATION =
             "If an active account exists for that email, a password reset link has been sent.";
 
@@ -86,16 +84,6 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<AuthDtos.UserSummary> me(@AuthenticationPrincipal JwtPrincipal principal) {
         return ResponseEntity.ok(authService.getCurrentUser(principal.userId()));
-    }
-
-    @PostMapping("/access-requests")
-    public ResponseEntity<AuthDtos.MessageResponse> submitAccessRequest(
-            @Valid @RequestBody AuthDtos.AccessRequestSubmission request,
-            HttpServletRequest httpRequest
-    ) {
-        authService.submitAccessRequest(request, httpRequest.getRemoteAddr());
-        return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(new AuthDtos.MessageResponse(ACCESS_REQUEST_CONFIRMATION));
     }
 
     @PostMapping("/setup-password")
