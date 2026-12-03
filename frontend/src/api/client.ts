@@ -19,18 +19,60 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8080';
+// Access token stays in memory only (never localStorage or sessionStorage).
+let inMemoryAccessToken: string | null = null;
+let refreshHandler: (() => Promise<string | null>) | null = null;
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has('Accept')) {
-    headers.set('Accept', 'application/json');
+export function setAccessToken(token: string | null): void {
+  inMemoryAccessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function registerRefreshHandler(handler: (() => Promise<string | null>) | null): void {
+  refreshHandler = handler;
+}
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
+
+interface RequestOptions extends RequestInit {
+  skipAuth?: boolean;
+  skipRefreshRetry?: boolean;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { skipAuth = false, skipRefreshRetry = false, ...init } = options;
+
+  const execute = async (tokenOverride?: string | null): Promise<Response> => {
+    const headers = new Headers(init.headers);
+    if (!headers.has('Accept')) {
+      headers.set('Accept', 'application/json');
+    }
+    if (init.body && typeof init.body === 'string' && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    const token = tokenOverride !== undefined ? tokenOverride : inMemoryAccessToken;
+    if (!skipAuth && token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    return fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+  };
+
+  let response = await execute();
+
+  if (response.status === 401 && !skipAuth && !skipRefreshRetry && refreshHandler) {
+    const newToken = await refreshHandler();
+    if (newToken) {
+      response = await execute(newToken);
+    }
   }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
@@ -40,9 +82,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       if (err.message) message = err.message;
       fieldErrors = err.fieldErrors;
     } catch {
-      // keep fallback status message
+      // Keep fallback message when response is not JSON.
     }
     throw new ApiError(message, response.status, fieldErrors);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
