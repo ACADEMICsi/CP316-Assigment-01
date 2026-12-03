@@ -1,5 +1,5 @@
 @startuml SDSS_Component_Diagram
-title Secure Document Submission System (SDSS) — UML Component Diagram
+title Secure Document Submission System (SDSS) — UML Component Diagram (Revision 3)
 
 skinparam componentStyle uml2
 skinparam shadowing false
@@ -18,13 +18,14 @@ skinparam component {
 
 package "Client Layer" {
   component "Web UI\n(React + TypeScript + Vite)\n[Native :5173]" <<New>> as WebUI
-  component "External Systems\n(HR / Finance / 3rd Party)" <<External>> as ExternalSys
+  component "External Company Systems\n(Marketing / Procurement / Finance)" <<External>> as ExternalSys
 }
 
 package "Application Layer [Native :8080]" {
   component "Document Processing Service\n(Java 21 + Spring Boot + Maven)" <<New>> as Backend {
-    component "user" as ModUser
-    component "document" as ModDoc
+    component "user & onboarding" as ModUser
+    component "access\n(AccessPolicy, collections, grants)" as ModAccess
+    component "document & links" as ModDoc
     component "notification" as ModNotif
     component "audit" as ModAudit
     component "common\n(security, error, health)" as ModCommon
@@ -34,24 +35,26 @@ package "Application Layer [Native :8080]" {
 
 package "Reused Components [Docker Compose]" {
   component "PostgreSQL 17.12\n[Docker :5432]" <<Reused>> as Postgres
+  component "SeaweedFS 4.56\n(quarantine & clean buckets)\n[Docker :8333]" <<Reused>> as SeaweedFS
   component "ClamAV 1.5.5\n[Docker :3310]" <<Reused>> as ClamAV
   component "Apache Tika 3.4.0\n[Docker :9998]" <<Reused>> as Tika
   component "Tesseract OCR 5.5.1\n(hertzg/tesseract-server)\n[Docker :8884]" <<Reused>> as Tesseract
   component "ntfy v2.38.3\n[Docker :8090]" <<Reused>> as Ntfy
 }
 
-database "Local File Storage\n(quarantine/ & uploads/)" as LocalFS
+component "Resend API (optional)\n[HTTPS :443]" <<External>> as Resend
 
 ' Provided / Required Interfaces
 interface "REST API + JWT\n(/api/v1/*)" as RestJwt
-interface "REST API + X-API-Key\n(/api/v1/documents)" as RestApiKey
-interface "WebhookReceiver\n(HTTPS POST + HMAC-SHA256)" as WebhookIf
+interface "REST API + X-API-Key\n(+ X-On-Behalf-Of)" as RestApiKey
+interface "WebhookSender\n(HTTPS POST + HMAC-SHA256)" as WebhookIf
 interface "JDBC / SQL\n(TCP :5432)" as JdbcIf
+interface "FileStorage\n(S3 / HTTP :8333)" as SeaweedIf
 interface "VirusScanner\n(TCP INSTREAM :3310)" as ClamIf
 interface "TextExtractor\n(HTTP PUT /tika :9998)" as TikaIf
 interface "OcrExtractor\n(HTTP POST /tesseract :8884)" as OcrIf
 interface "Notifier\n(HTTP POST :8090)" as NtfyIf
-interface "FileStorage\n(Java NIO)" as FsIf
+interface "EmailSender\n(HTTPS POST /emails)" as EmailIf
 
 ' Client -> Backend connections
 WebUI -( RestJwt
@@ -60,13 +63,19 @@ RestJwt -- Backend
 ExternalSys -( RestApiKey
 RestApiKey -- Backend
 
-' Backend -> External Webhook
+' Backend -> External Webhook & Optional Email
 Backend -( WebhookIf
 WebhookIf -- ExternalSys
+
+Backend -( EmailIf
+EmailIf -- Resend
 
 ' Backend -> Reused Components via Ports/Interfaces
 Backend -( JdbcIf
 JdbcIf -- Postgres
+
+Backend -( SeaweedIf
+SeaweedIf -- SeaweedFS
 
 Backend -( ClamIf
 ClamIf -- ClamAV
@@ -79,8 +88,5 @@ OcrIf -- Tesseract
 
 Backend -( NtfyIf
 NtfyIf -- Ntfy
-
-Backend -( FsIf
-FsIf -- LocalFS
 
 @enduml

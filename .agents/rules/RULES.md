@@ -24,10 +24,11 @@
 ## Security
 - No secrets in Git. Use environment variables and keep `.env.example` updated.
 - Never accept an unscanned file. Never trust file names from users.
-- Check roles and ownership in the backend.
+- Enforce deny-by-default collection permissions in one backend `AccessPolicy` service; unauthorized document IDs must return `404`.
+- System administrators manage the platform but cannot read documents without an explicit grant.
 
 ## Testing and Git
-- Add tests for new behaviour and cover `T1`–`T7` in `SKILLS.md`.
+- Add tests for new behaviour and cover `T1`–`T13` in `SKILLS.md`.
 - Follow the sprint feature-branch, PR review, and Conventional Commits workflow in `CONTRIBUTING.md`.
 - Never push sprint feature code directly to `main`; merge only via reviewed Pull Requests after testing.
 - Update the docs when behaviour changes.

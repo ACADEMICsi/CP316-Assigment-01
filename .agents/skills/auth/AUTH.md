@@ -1,62 +1,62 @@
-# Auth stage specification
-This extends SKILLS.md (FR1, FR7, UC1, UC6). Where they differ on auth, this file wins.
+# Auth and people onboarding specification (Revision 3)
+This aligns with `SKILLS.md` (Revision 3, Sprint 1: People and Sprint 2: Access and systems).
 
-## Registration model
-No instant open sign-up. Two ways in:
-1. Invite: an admin creates a user (name, email, role) and gets a one-time setup link.
-2. Request access: a person submits name, email, department and reason. Status is PENDING until an admin approves or rejects it. Approval creates a setup link.
+## Registration model (company-created only, no public sign-up)
+There is **no public "Request access" page** and no open self-registration.
 
-- When `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured, SDSS emails the one-time setup or reset link automatically via the `EmailSender` port (`ResendEmailAdapter`). The admin also still receives the copyable link as a fallback if email delivery is unconfigured or fails.
-- The admin must confirm the person's identity before approving.
-- The requester can never choose a role. Default is STAFF.
-- First admin: seeded at startup from ADMIN_EMAIL and ADMIN_PASSWORD, only if no admin exists.
-- External systems do not register. An admin creates an API key, shown once.
-- Forgot password: active users can request a one-time 60-minute reset link via `/forgot-password` (rate-limited, anti-enumeration, audited, sent via Resend). Administrators can also generate a reset link from `/admin/users` as a backup.
+1. **People onboarding:** HR or the System Administrator creates the person with **name, work email, department, and position** (`HEAD`, `OFFICER`, `SYSTEM_ADMIN`).
+2. **Default permissions:** Department and position place the person in a **group**, granting default collection permissions (`S`, `R`, `M`).
+3. **One-time setup link:** Creating a person issues a single-use 24-hour setup token. When `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured, SDSS emails the link via `EmailSender` (`ResendEmailAdapter`). The admin/HR user also receives the copyable link as a fallback if email delivery is unconfigured or fails.
+4. **Extra access:** Additional collection access is requested from the collection owner and may carry an end date (Sprint 2).
+5. **Moves and departures:** Changing a person's department/position or disabling their account updates access immediately and revokes active refresh tokens.
+6. **First administrator:** Seeded at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, only if no `ADMIN` exists.
+7. **External systems:** Onboarded through system registration + collection-owner approval + admin activation (Sprint 2), receiving a one-time expiring, rotatable, revocable API key.
+8. **Forgot password:** Active users can request a one-time 60-minute reset link via `/forgot-password` (rate-limited, anti-enumeration, audited, sent via Resend). Administrators/HR can also issue a reset link from `/admin/users`.
 
 ## User statuses
-PENDING, INVITED, ACTIVE, REJECTED, DISABLED. Only ACTIVE users can log in.
+`INVITED`, `ACTIVE`, `DISABLED`. Only `ACTIVE` users can log in.
 
 ## Passwords
-- 15 to at least 64 characters allowed; spaces and paste allowed.
-- No forced symbols or numbers; no scheduled expiry.
-- Block common passwords. Store with BCrypt (limit 72 bytes: reject longer input with a clear message).
+- 15 to 64 characters allowed (up to 72 UTF-8 bytes for BCrypt; reject longer input with a clear message).
+- Spaces and paste allowed; no forced symbols or numbers; no scheduled expiry.
+- Block common passwords. Store with BCrypt.
 
 ## Sessions
-- Access token: JWT, 15 minutes, kept in memory only (never localStorage).
-- Refresh token: random, 7 days, HttpOnly SameSite=Strict cookie, stored hashed, rotated on each use, revoked on logout, disable and password reset.
-- Secure cookie flag on by default; configurable for local HTTP.
-- Use the Vite proxy for /api in development. Check Origin on refresh and logout.
+- Access token: HS256 JWT, 15 minutes, kept in memory only (never `localStorage`).
+- Refresh token: random 32-byte token, 7 days, `HttpOnly; SameSite=Strict` cookie, stored SHA-256 hashed, rotated on each use, revoked on logout, disable, and password reset.
+- `Secure` cookie flag on by default; configurable (`COOKIE_SECURE=false`) for local HTTP.
+- Use the Vite `/api` proxy in development. Check `Origin` on refresh and logout.
 
 ## Protection
-- Setup and reset tokens: random, single use, expire in 24 hours, stored hashed.
-- Rate limit login and access requests; temporary delay after 5 failed logins.
-- Same login error for unknown email, wrong password or inactive account.
-- Same response for new and duplicate access requests.
-- Audit: login success and failure, request, approve, reject, invite, reset, disable.
+- Setup tokens expire in 24 hours; self-service reset tokens expire in 60 minutes; both are single-use and stored SHA-256 hashed.
+- Rate limit login and password reset requests; temporary lockout after 5 failed logins.
+- Identical login error (`Invalid email or password`) for unknown email, wrong password, or inactive/disabled account.
+- Identical forgot-password response for unknown, inactive, or active emails.
+- Audit: login success/failure, logout, user onboarded, department/position updated, account disabled, password set, reset requested/created.
 
-## API (under /api/v1)
+## API (under `/api/v1`)
 | Method | Path | Access |
 |---|---|---|
-| POST | /auth/login, /auth/refresh, /auth/logout | Public or cookie |
-| GET | /auth/me | Logged in |
-| POST | /auth/access-requests | Public |
-| POST | /auth/forgot-password | Public |
-| POST | /auth/setup-password | Valid token |
-| GET | /access-requests | Admin |
-| POST | /access-requests/{id}/approve, /reject | Admin |
-| GET, POST, PATCH | /users | Admin |
-| POST | /users/{id}/reset-link | Admin |
+| POST | `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password` | Public or cookie |
+| GET | `/auth/me` | Logged in |
+| POST | `/auth/setup-password` | Valid single-use token |
+| GET | `/departments` | Logged in (HR / Admin) |
+| GET, POST, PATCH | `/users` | HR or Admin |
+| POST | `/users/{id}/reset-link` | HR or Admin |
 
-## Tables
-users (id, name, email unique, department, password_hash nullable, role, status, request_reason, created_at),
-account_tokens (id, user_id, type, token_hash, expires_at, used_at),
-refresh_tokens (id, user_id, token_hash, expires_at, revoked_at), audit_logs.
+## Tables (Sprint 1)
+- `departments (id, code unique, name unique)`
+- `users (id, name, email unique, department_id, department, position, password_hash nullable, role, status, created_at)`
+- `account_tokens (id, user_id, type, token_hash, expires_at, used_at)`
+- `refresh_tokens (id, user_id, token_hash, expires_at, revoked_at)`
+- `audit_logs (id, actor, action, document_id, details, created_at)`
 
-## Screens
-Landing, Login, Request access, Request submitted, Set password, Admin: access requests and users.
+## Screens (Sprint 1)
+Landing (construction company central document library, `Log in` only — no public Request access), Login, Forgot password, Set password, Account overview, HR/Admin People & Users directory.
 
-## Acceptance tests
-- Pending, rejected and disabled users cannot log in.
-- A setup link works once and fails after expiry.
-- STAFF gets 403 on admin APIs.
-- Logout revokes the refresh token.
+## Acceptance tests (Sprint 1)
+- Invited and disabled users cannot log in.
+- A setup or reset link works once and fails after expiry.
+- Non-HR `STAFF` gets `403` on `/api/v1/users`.
+- Logout and account disable revoke active refresh tokens.
+- HR or Admin can create a user with department and position and update department/position immediately.

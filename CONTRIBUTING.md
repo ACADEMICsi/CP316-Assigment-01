@@ -22,14 +22,15 @@ This repository follows a **feature-branch + Pull Request (PR) workflow** with *
 | `chore/` | Tooling, Docker config, dependencies | `chore/sprint-0-docker-infra` |
 | `refactor/` | Code cleanup without behaviour change | `refactor/document-service-ports` |
 
-### Planned Sprint Branches
-- Sprint 0 (Infra & Skeleton): `chore/sprint-0-infra-skeleton`
-- Sprint 1 (Auth & Users): `feat/sprint-1-auth-users`
-- Sprint 2 (Upload & ClamAV): `feat/sprint-2-upload-clamav`
-- Sprint 3 (Tika, Tesseract OCR & Search): `feat/sprint-3-extraction-ocr-search`
-- Sprint 4 (ntfy, API Keys & Webhooks): `feat/sprint-4-notifications-webhooks`
-- Sprint 5 (Audit, Health & Retries): `feat/sprint-5-audit-health-retries`
-- Sprint 6 (Report & Final Evidence): `docs/sprint-6-final-report`
+### Planned Sprint Branches (Revision 3)
+- Sprint 0 (Setup — 6 Docker components & skeleton): `chore/sprint-0-infra-skeleton`
+- Sprint 1 (People — login, users, departments, positions, setup link, disable): `feat/sprint-1-auth-users`
+- Sprint 2 (Access & Systems — collections, grants, `AccessPolicy`, system registration, API keys, `X-On-Behalf-Of`): `feat/sprint-2-access-systems`
+- Sprint 3 (Intake — web/API upload, SeaweedFS `quarantine`/`clean`, ClamAV): `feat/sprint-3-intake-storage-clamav`
+- Sprint 4 (Library — Tika, Tesseract OCR, permission-filtered search, download, attach links): `feat/sprint-4-library-ocr-links`
+- Sprint 5 (Notify — ntfy messages, HMAC-signed webhooks): `feat/sprint-5-notify-webhooks`
+- Sprint 6 (Operate — audit log UI, 6-component health page, retries): `feat/sprint-6-operate-health-retries`
+- Sprint 7 (Submit — feature freeze, ≤15-page report, evidence, demo rehearsal): `docs/sprint-7-final-report`
 
 *(If two members work in parallel inside the same sprint, split into clear sub-branches off `main`, e.g., `feat/sprint-3-tika-adapter` and `feat/sprint-3-tesseract-adapter`, and merge each via PR.)*
 
@@ -72,7 +73,7 @@ git push -u origin feat/sprint-1-auth-users
 Then open a **Pull Request** on GitHub targeting `main` with:
 - **Title:** Same style as Conventional Commits (e.g., `feat(auth): implement JWT login, user API, and React login UI`)
 - **Summary:** What changed and which Sprint / Requirement (`FR`/`NFR`) it completes
-- **How it was tested:** Commands run (`mvn test`, `npm run build`, manual scenarios `T1`–`T7`) and screenshots attached if UI or infra changed
+- **How it was tested:** Commands run (`mvn test`, `npm run build`, manual scenarios `T1`–`T13`) and screenshots attached if UI or infra changed
 - **Checklist:**
   - [ ] Branch is up to date with `main`
   - [ ] Code compiles cleanly and all tests pass
@@ -117,7 +118,7 @@ Format:
 1. **Use the imperative mood** ("add", "fix", "update" — not "added", "fixing", "updates").
 2. **Keep the subject line under 72 characters**, lowercase after the colon, and **no trailing period**.
 3. **One logical change per commit** — do not bundle unrelated backend refactors with frontend styling in one commit.
-4. **Use scopes** that match our modules: `auth`, `users`, `documents`, `clamav`, `tika`, `tesseract`, `ntfy`, `webhooks`, `audit`, `health`, `ui`, `infra`, `docs`.
+4. **Use scopes** that match our modules: `auth`, `users`, `access`, `systems`, `documents`, `seaweedfs`, `clamav`, `tika`, `tesseract`, `ntfy`, `resend`, `webhooks`, `audit`, `health`, `ui`, `infra`, `docs`.
 5. **Never commit secrets or temporary files** (`.env`, `uploads/`, `quarantine/`, `target/`, `node_modules/`).
 
 ### Good vs. Bad Examples
