@@ -1,0 +1,86 @@
+@startuml SDSS_Component_Diagram
+title Secure Document Submission System (SDSS) — UML Component Diagram
+
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName Arial
+
+' Stereotype styling
+skinparam component {
+  BackgroundColor<<New>> #E8F4FD
+  BorderColor<<New>> #1D6FA5
+  BackgroundColor<<Reused>> #EEF7EE
+  BorderColor<<Reused>> #2E7D32
+  BackgroundColor<<External>> #FFF8E1
+  BorderColor<<External>> #B26A00
+}
+
+package "Client Layer" {
+  component "Web UI\n(React + TypeScript + Vite)\n[Native :5173]" <<New>> as WebUI
+  component "External Systems\n(HR / Finance / 3rd Party)" <<External>> as ExternalSys
+}
+
+package "Application Layer [Native :8080]" {
+  component "Document Processing Service\n(Java 21 + Spring Boot + Maven)" <<New>> as Backend {
+    component "user" as ModUser
+    component "document" as ModDoc
+    component "notification" as ModNotif
+    component "audit" as ModAudit
+    component "common\n(security, error, health)" as ModCommon
+    component "integration\n(adapters)" as ModInt
+  }
+}
+
+package "Reused Components [Docker Compose]" {
+  component "PostgreSQL 17.12\n[Docker :5432]" <<Reused>> as Postgres
+  component "ClamAV 1.5.5\n[Docker :3310]" <<Reused>> as ClamAV
+  component "Apache Tika 3.4.0\n[Docker :9998]" <<Reused>> as Tika
+  component "Tesseract OCR 5.5.1\n(hertzg/tesseract-server)\n[Docker :8884]" <<Reused>> as Tesseract
+  component "ntfy v2.38.3\n[Docker :8090]" <<Reused>> as Ntfy
+}
+
+database "Local File Storage\n(quarantine/ & uploads/)" as LocalFS
+
+' Provided / Required Interfaces
+interface "REST API + JWT\n(/api/v1/*)" as RestJwt
+interface "REST API + X-API-Key\n(/api/v1/documents)" as RestApiKey
+interface "WebhookReceiver\n(HTTPS POST + HMAC-SHA256)" as WebhookIf
+interface "JDBC / SQL\n(TCP :5432)" as JdbcIf
+interface "VirusScanner\n(TCP INSTREAM :3310)" as ClamIf
+interface "TextExtractor\n(HTTP PUT /tika :9998)" as TikaIf
+interface "OcrExtractor\n(HTTP POST /tesseract :8884)" as OcrIf
+interface "Notifier\n(HTTP POST :8090)" as NtfyIf
+interface "FileStorage\n(Java NIO)" as FsIf
+
+' Client -> Backend connections
+WebUI -( RestJwt
+RestJwt -- Backend
+
+ExternalSys -( RestApiKey
+RestApiKey -- Backend
+
+' Backend -> External Webhook
+Backend -( WebhookIf
+WebhookIf -- ExternalSys
+
+' Backend -> Reused Components via Ports/Interfaces
+Backend -( JdbcIf
+JdbcIf -- Postgres
+
+Backend -( ClamIf
+ClamIf -- ClamAV
+
+Backend -( TikaIf
+TikaIf -- Tika
+
+Backend -( OcrIf
+OcrIf -- Tesseract
+
+Backend -( NtfyIf
+NtfyIf -- Ntfy
+
+Backend -( FsIf
+FsIf -- LocalFS
+
+@enduml
