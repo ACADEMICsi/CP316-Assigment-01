@@ -43,12 +43,12 @@ Organisations accept digital documents without checking them for malware. This p
 
 | Component | Type | Runs | Interface | License | Source | Version |
 |---|---|---|---|---|---|---|
-| ClamAV | Reused | Docker | TCP 3310 | GPL v2 | github.com/Cisco-Talos/clamav | Record after pull |
-| Apache Tika Server | Reused | Docker (standard image, without bundled OCR) | REST 9998 | Apache 2.0 | github.com/apache/tika | Record after pull |
-| Tesseract OCR Server | Reused | Docker (`hertzg/tesseract-server`) | REST 8884 | Apache 2.0 (Tesseract) / MIT (server wrapper) | github.com/tesseract-ocr/tesseract & github.com/hertzg/tesseract-server | Record after pull |
-| ntfy | Reused | Docker | REST 8090 | Apache 2.0 / GPL v2 | github.com/binwiederhier/ntfy | Record after pull |
-| PostgreSQL | Reused | Docker | JDBC 5432 | PostgreSQL License | github.com/postgres/postgres | Record after pull |
-| Mailpit | Considered alternative | Not integrated | SMTP 1025 | MIT | github.com/axllent/mailpit | Record if tested |
+| ClamAV | Reused | Docker | TCP 3310 | GPL v2 | github.com/Cisco-Talos/clamav | `1.5.5` (`clamav/clamav:1.5.5`, DB 28196) |
+| Apache Tika Server | Reused | Docker (standard image, without bundled OCR) | REST 9998 | Apache 2.0 | github.com/apache/tika | `3.4.0.0` (`apache/tika:3.4.0.0`) |
+| Tesseract OCR Server | Reused | Docker (`hertzg/tesseract-server`) | REST 8884 | Apache 2.0 (Tesseract) / MIT (server wrapper) | github.com/tesseract-ocr/tesseract & github.com/hertzg/tesseract-server | Tesseract `5.5.1` (`leptonica-1.86.0`; pinned digest `sha256:29f62caf...`) |
+| ntfy | Reused | Docker | REST 8090 | Apache 2.0 / GPL v2 | github.com/binwiederhier/ntfy | `v2.38.3` (`binwiederhier/ntfy:v2.38.3`) |
+| PostgreSQL | Reused | Docker | JDBC 5432 | PostgreSQL License | github.com/postgres/postgres | `17.12` (`postgres:17-alpine`) |
+| Mailpit | Considered alternative | Not integrated | SMTP 1025 | MIT | github.com/axllent/mailpit | Not integrated |
 | Document Processing Service | New | Native, Java 21, Spring Boot, Maven (`application.properties`) | REST 8080 | Own | Group repo | 1.0.0 |
 | Web UI | New | Native, Node, React, TypeScript, Vite | Browser 5173 | Own | Group repo | 1.0.0 |
 

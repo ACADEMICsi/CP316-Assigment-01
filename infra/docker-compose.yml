@@ -1,0 +1,65 @@
+# SDSS Reused Components (Docker Compose)
+# Run from the infra/ directory:
+#   copy .env.example .env   (then set DB_PASSWORD and secrets in .env)
+#   docker compose up -d
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sdss-postgres
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME:-sdss}
+      POSTGRES_USER: ${DB_USER:-sdss}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+    volumes:
+      - sdss_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sdss} -d ${DB_NAME:-sdss}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  clamav:
+    image: clamav/clamav:1.5.5
+    container_name: sdss-clamav
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    volumes:
+      - sdss_clamav_data:/var/lib/clamav
+
+  tika:
+    image: apache/tika:3.4.0.0
+    container_name: sdss-tika
+    restart: unless-stopped
+    ports:
+      - "9998:9998"
+
+  tesseract:
+    image: hertzg/tesseract-server@sha256:29f62caf8cb22f6d47ee13e297f259e36597b7294d5b886c0fe78d9fbf82ef65
+    container_name: sdss-tesseract
+    restart: unless-stopped
+    ports:
+      - "8884:8884"
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.3
+    container_name: sdss-ntfy
+    restart: unless-stopped
+    command:
+      - serve
+    environment:
+      TZ: UTC
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+    ports:
+      - "8090:80"
+    volumes:
+      - sdss_ntfy_cache:/var/cache/ntfy
+
+volumes:
+  sdss_postgres_data:
+  sdss_clamav_data:
+  sdss_ntfy_cache:
