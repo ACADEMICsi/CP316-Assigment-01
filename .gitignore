@@ -1,4 +1,5 @@
 .env
+infra/postgres-local-data/
 target/
 node_modules/
 dist/
