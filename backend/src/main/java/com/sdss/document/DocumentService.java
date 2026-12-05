@@ -1,29 +1,41 @@
 package com.sdss.document;
 
+import com.sdss.access.AccessPolicy;
+import com.sdss.access.DocumentCollection;
+import com.sdss.access.DocumentCollectionRepository;
 import com.sdss.audit.AuditService;
 import com.sdss.common.error.ApiException;
-import com.sdss.common.security.JwtPrincipal;
+import com.sdss.common.security.AccessCaller;
 import com.sdss.document.port.FileStorage;
 import com.sdss.document.port.OcrExtractor;
 import com.sdss.document.port.ScanOutcome;
 import com.sdss.document.port.ScanResult;
 import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
+import com.sdss.system.ApiClient;
+import com.sdss.system.ApiClientRepository;
 import com.sdss.user.User;
 import com.sdss.user.UserRepository;
-import com.sdss.user.UserRole;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Year;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -31,7 +43,10 @@ import java.util.stream.Collectors;
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final DocumentCollectionRepository collectionRepository;
     private final UserRepository userRepository;
+    private final ApiClientRepository apiClientRepository;
+    private final AccessPolicy accessPolicy;
     private final DocumentValidationService validationService;
     private final FileStorage fileStorage;
     private final VirusScanner virusScanner;
@@ -41,7 +56,10 @@ public class DocumentService {
 
     public DocumentService(
             DocumentRepository documentRepository,
+            DocumentCollectionRepository collectionRepository,
             UserRepository userRepository,
+            ApiClientRepository apiClientRepository,
+            AccessPolicy accessPolicy,
             DocumentValidationService validationService,
             FileStorage fileStorage,
             VirusScanner virusScanner,
@@ -50,7 +68,10 @@ public class DocumentService {
             AuditService auditService
     ) {
         this.documentRepository = documentRepository;
+        this.collectionRepository = collectionRepository;
         this.userRepository = userRepository;
+        this.apiClientRepository = apiClientRepository;
+        this.accessPolicy = accessPolicy;
         this.validationService = validationService;
         this.fileStorage = fileStorage;
         this.virusScanner = virusScanner;
@@ -60,24 +81,63 @@ public class DocumentService {
     }
 
     @Transactional
-    public DocumentDtos.DocumentResponse submitDocument(MultipartFile file, JwtPrincipal actor) {
-        User owner = userRepository.findById(actor.userId())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User account not found"));
+    public DocumentDtos.DocumentResponse submitDocument(
+            MultipartFile file,
+            AccessCaller caller,
+            String collectionCode,
+            UUID collectionId,
+            String title,
+            String documentType,
+            String externalReference,
+            UUID subjectUserId,
+            String subjectUserEmail
+    ) {
+        // 1. Validate caller identity
+        User humanOwner = null;
+        if (caller.isUser()) {
+            humanOwner = userRepository.findById(caller.userId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User account not found"));
+        }
 
+        // 2. Resolve target collection and enforce SUBMIT permission BEFORE accepting file
+        DocumentCollection targetCollection = resolveTargetCollection(caller, collectionCode, collectionId);
+        if (!accessPolicy.canSubmit(caller, targetCollection.getId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "You do not have SUBMIT permission on collection " + targetCollection.getName()
+            );
+        }
+
+        // 3. Resolve optional subject user (ACCESS.md Rule 10)
+        UUID resolvedSubjectUserId = resolveSubjectUserId(caller, targetCollection, subjectUserId, subjectUserEmail);
+
+        // 4. Validate uploaded file (format, MIME, size <= 10 MB)
         DocumentValidationService.ValidatedFile validated = validationService.validate(file);
 
-        String quarantinePath;
-        try (InputStream uploadStream = file.getInputStream()) {
-            quarantinePath = fileStorage.storeInQuarantine(uploadStream, validated.extension());
+        byte[] fileBytes;
+        try {
+            fileBytes = file.getBytes();
         } catch (IOException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read uploaded file stream");
         }
+        String checksum = sha256Hex(fileBytes);
+
+        // 5. Stage in quarantine
+        String quarantinePath = fileStorage.storeInQuarantine(new ByteArrayInputStream(fileBytes), validated.extension());
 
         try {
             Document doc = new Document();
             doc.setId(UUID.randomUUID());
             doc.setReferenceCode(generateReferenceCode());
-            doc.setOwnerUserId(owner.getId());
+            doc.setOwnerUserId(humanOwner != null ? humanOwner.getId() : null);
+            doc.setApiClientId(caller.apiClientId());
+            doc.setSubmittedOnBehalfOfUserId(caller.onBehalfOfUserId());
+            doc.setCollectionId(targetCollection.getId());
+            doc.setTitle(title != null && !title.isBlank() ? title.trim() : validated.sanitizedFileName());
+            doc.setDocumentType(documentType != null && !documentType.isBlank() ? documentType.trim() : null);
+            doc.setExternalReference(externalReference != null && !externalReference.isBlank() ? externalReference.trim() : null);
+            doc.setSubjectUserId(resolvedSubjectUserId);
+            doc.setChecksum(checksum);
             doc.setOriginalFileName(validated.sanitizedFileName());
             doc.setStoredPath(quarantinePath);
             doc.setMimeType(validated.mimeType());
@@ -88,10 +148,10 @@ public class DocumentService {
 
             doc = documentRepository.save(doc);
 
-            applyClamAvScan(doc, quarantinePath, actor.email(), false);
+            applyClamAvScan(doc, quarantinePath, caller.auditActor(), false);
             doc = documentRepository.save(doc);
 
-            return DocumentDtos.DocumentResponse.from(doc, owner.getName(), owner.getDepartment());
+            return toResponse(doc, humanOwner, caller.apiClientName(), targetCollection, false);
         } catch (RuntimeException ex) {
             if (ex instanceof ApiException) {
                 throw ex;
@@ -102,71 +162,114 @@ public class DocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentDtos.DocumentResponse> listDocuments(JwtPrincipal actor, String query, DocumentStatus status) {
-        boolean isAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actor.role());
-        List<Document> docs;
-        if (isAdmin) {
-            docs = status != null
-                    ? documentRepository.findByStatusOrderByCreatedAtDesc(status)
-                    : documentRepository.findAllByOrderByCreatedAtDesc();
-        } else {
-            docs = status != null
-                    ? documentRepository.findByOwnerUserIdAndStatusOrderByCreatedAtDesc(actor.userId(), status)
-                    : documentRepository.findByOwnerUserIdOrderByCreatedAtDesc(actor.userId());
+    public List<DocumentDtos.DocumentResponse> listDocuments(
+            AccessCaller caller,
+            String query,
+            DocumentStatus status,
+            String collectionFilter,
+            String externalReference
+    ) {
+        UUID resolvedCollectionFilter = resolveOptionalCollectionFilter(collectionFilter);
+        if (collectionFilter != null && !collectionFilter.isBlank() && resolvedCollectionFilter == null) {
+            return Collections.emptyList();
         }
 
-        String trimmedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (!trimmedQuery.isEmpty()) {
-            docs = docs.stream()
-                    .filter(d -> d.getOriginalFileName().toLowerCase(Locale.ROOT).contains(trimmedQuery)
-                            || d.getReferenceCode().toLowerCase(Locale.ROOT).contains(trimmedQuery)
-                            || (d.getExtractedText() != null && d.getExtractedText().toLowerCase(Locale.ROOT).contains(trimmedQuery)))
-                    .toList();
+        AccessPolicy.DocumentReadScope scope = accessPolicy.buildReadScope(caller);
+        if (scope.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Document> docs = documentRepository.findAll(
+                DocumentSpecifications.visibleAndMatching(
+                        scope,
+                        resolvedCollectionFilter,
+                        status,
+                        externalReference,
+                        query
+                ),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        if (docs.isEmpty()) {
+            return Collections.emptyList();
         }
 
         Map<UUID, User> owners = resolveOwners(docs);
+        Map<UUID, ApiClient> clients = resolveClients(docs);
+        Map<UUID, DocumentCollection> collections = resolveCollections(docs);
+
         return docs.stream()
                 .map(d -> {
-                    User owner = owners.get(d.getOwnerUserId());
-                    return DocumentDtos.DocumentResponse.from(
-                            d,
-                            owner != null ? owner.getName() : "Unknown User",
-                            owner != null ? owner.getDepartment() : null
-                    );
+                    User owner = d.getOwnerUserId() != null ? owners.get(d.getOwnerUserId()) : null;
+                    ApiClient client = d.getApiClientId() != null ? clients.get(d.getApiClientId()) : null;
+                    DocumentCollection col = d.getCollectionId() != null ? collections.get(d.getCollectionId()) : null;
+                    return toResponse(d, owner, client != null ? client.getName() : null, col, false);
                 })
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public DocumentDtos.DocumentResponse getDocument(UUID id, JwtPrincipal actor) {
-        Document doc = findAndAuthorize(id, actor);
-        User owner = userRepository.findById(doc.getOwnerUserId()).orElse(null);
-        return DocumentDtos.DocumentResponse.from(
-                doc,
-                owner != null ? owner.getName() : "Unknown User",
-                owner != null ? owner.getDepartment() : null
+    @Transactional
+    public DocumentDtos.DocumentResponse getDocument(UUID id, AccessCaller caller) {
+        Document doc = findAndAuthorize(id, caller);
+        if (caller.isApiClient()) {
+            auditService.record(
+                    caller.auditActor(),
+                    "DOCUMENT_ACCESSED",
+                    doc.getId(),
+                    "Read document metadata " + doc.getReferenceCode()
+            );
+        }
+        return toSingleResponse(doc, false);
+    }
+
+    @Transactional
+    public DocumentDtos.ExtractedTextResponse getExtractedText(UUID id, AccessCaller caller) {
+        Document doc = findAndAuthorize(id, caller);
+        DocumentCollection col = doc.getCollectionId() != null
+                ? collectionRepository.findById(doc.getCollectionId()).orElse(null)
+                : null;
+
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_TEXT_ACCESSED",
+                doc.getId(),
+                "Accessed extracted text for " + doc.getReferenceCode()
+        );
+
+        String text = doc.getExtractedText();
+        return new DocumentDtos.ExtractedTextResponse(
+                doc.getId(),
+                doc.getReferenceCode(),
+                doc.getCollectionId(),
+                col != null ? col.getCode() : null,
+                col != null ? col.getName() : null,
+                doc.getOriginalFileName(),
+                doc.getTitle(),
+                doc.getExternalReference(),
+                doc.getStatus(),
+                doc.getScanStatus(),
+                doc.getExtractionMethod(),
+                text,
+                text != null ? text.length() : 0,
+                doc.getChecksum(),
+                doc.getUpdatedAt()
         );
     }
 
     @Transactional
-    public DocumentDtos.DocumentResponse retryExtraction(UUID id, JwtPrincipal actor) {
-        Document doc = findAndAuthorize(id, actor);
+    public DocumentDtos.DocumentResponse retryExtraction(UUID id, AccessCaller caller) {
+        Document doc = findAndAuthorize(id, caller);
         if (doc.getStatus() != DocumentStatus.ACCEPTED || doc.getStoredPath() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Only accepted documents can be reprocessed");
         }
         extractAcceptedDocument(doc);
         doc = documentRepository.save(doc);
-        User owner = userRepository.findById(doc.getOwnerUserId()).orElse(null);
-        return DocumentDtos.DocumentResponse.from(
-                doc,
-                owner != null ? owner.getName() : "Unknown User",
-                owner != null ? owner.getDepartment() : null
-        );
+        return toSingleResponse(doc, false);
     }
 
     @Transactional
-    public DocumentDtos.DocumentDownloadPayload downloadDocument(UUID id, JwtPrincipal actor) {
-        Document doc = findAndAuthorize(id, actor);
+    public DocumentDtos.DocumentDownloadPayload downloadDocument(UUID id, AccessCaller caller) {
+        Document doc = findAndAuthorize(id, caller);
 
         if (doc.getStatus() != DocumentStatus.ACCEPTED || doc.getStoredPath() == null) {
             throw new ApiException(
@@ -176,31 +279,88 @@ public class DocumentService {
         }
 
         Resource resource = fileStorage.loadAsResource(doc.getStoredPath());
-        auditService.record(actor.email(), "DOCUMENT_DOWNLOADED", doc.getId(), "Downloaded " + doc.getOriginalFileName());
+        auditService.record(caller.auditActor(), "DOCUMENT_DOWNLOADED", doc.getId(), "Downloaded " + doc.getOriginalFileName());
         return new DocumentDtos.DocumentDownloadPayload(resource, doc.getOriginalFileName(), doc.getMimeType(), doc.getSizeBytes());
     }
 
     @Transactional
-    public DocumentDtos.DocumentResponse rescanDocument(UUID id, JwtPrincipal actor) {
+    public DocumentDtos.DocumentResponse rescanDocument(UUID id, AccessCaller caller) {
         Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        boolean canManage = doc.getCollectionId() != null && accessPolicy.canManageCollection(caller, doc.getCollectionId());
+        if (!caller.isSystemAdmin() && !canManage) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only administrators or collection managers can trigger quarantine rescans");
+        }
 
         if (doc.getStatus() != DocumentStatus.PENDING_SCAN || doc.getStoredPath() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Only PENDING_SCAN documents in quarantine can be rescanned");
         }
 
-        applyClamAvScan(doc, doc.getStoredPath(), actor.email(), true);
+        applyClamAvScan(doc, doc.getStoredPath(), caller.auditActor(), true);
         doc = documentRepository.save(doc);
 
-        User owner = userRepository.findById(doc.getOwnerUserId()).orElse(null);
-        return DocumentDtos.DocumentResponse.from(
-                doc,
-                owner != null ? owner.getName() : "Unknown User",
-                owner != null ? owner.getDepartment() : null
-        );
+        // ACCESS.md Rule 2: Admin without a read grant on this collection must not receive extracted document text.
+        boolean redactText = !accessPolicy.canReadDocument(caller, doc);
+        return toSingleResponse(doc, redactText);
     }
 
-    private void applyClamAvScan(Document doc, String quarantinePath, String actorEmail, boolean isRescan) {
+    private DocumentCollection resolveTargetCollection(AccessCaller caller, String collectionCode, UUID collectionId) {
+        if (collectionId != null) {
+            return collectionRepository.findById(collectionId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown collection ID: " + collectionId));
+        }
+        if (collectionCode != null && !collectionCode.isBlank()) {
+            return collectionRepository.findByCodeIgnoreCase(collectionCode.trim())
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown collection code: " + collectionCode));
+        }
+        return accessPolicy.resolveDefaultSubmitCollection(caller)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "You do not have SUBMIT permission on any collection. Request a grant or specify a permitted collection."
+                ));
+    }
+
+    private UUID resolveSubjectUserId(
+            AccessCaller caller,
+            DocumentCollection targetCollection,
+            UUID subjectUserId,
+            String subjectUserEmail
+    ) {
+        if (subjectUserId == null && (subjectUserEmail == null || subjectUserEmail.isBlank())) {
+            return null;
+        }
+        if (!accessPolicy.canSetSubjectUser(caller, targetCollection.getId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "Only collection MANAGE holders or an API client with SUBMIT may assign a subject user"
+            );
+        }
+        if (subjectUserId != null) {
+            User subject = userRepository.findById(subjectUserId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Subject user not found: " + subjectUserId));
+            return subject.getId();
+        }
+        User subject = userRepository.findByEmailIgnoreCase(subjectUserEmail.trim())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Subject user not found: " + subjectUserEmail));
+        return subject.getId();
+    }
+
+    private UUID resolveOptionalCollectionFilter(String collectionFilter) {
+        if (collectionFilter == null || collectionFilter.isBlank()) {
+            return null;
+        }
+        String trimmed = collectionFilter.trim();
+        try {
+            return UUID.fromString(trimmed);
+        } catch (IllegalArgumentException ignored) {
+            return collectionRepository.findByCodeIgnoreCase(trimmed)
+                    .map(DocumentCollection::getId)
+                    .orElse(null);
+        }
+    }
+
+    private void applyClamAvScan(Document doc, String quarantinePath, String actorLabel, boolean isRescan) {
         ScanResult scanResult;
         try (InputStream scanStream = fileStorage.openStream(quarantinePath)) {
             scanResult = virusScanner.scan(scanStream);
@@ -208,7 +368,7 @@ public class DocumentService {
             doc.setStatus(DocumentStatus.PENDING_SCAN);
             doc.setScanStatus(ScanStatus.SCANNER_UNAVAILABLE);
             doc.setScanDetails("Could not open quarantined file for scan: " + ex.getMessage());
-            auditService.record(actorEmail, "DOCUMENT_QUARANTINED_PENDING_SCAN", doc.getId(), doc.getScanDetails());
+            auditService.record(actorLabel, "DOCUMENT_QUARANTINED_PENDING_SCAN", doc.getId(), doc.getScanDetails());
             return;
         }
 
@@ -221,7 +381,7 @@ public class DocumentService {
             doc.setExtractionMethod(ExtractionMethod.PENDING);
             extractAcceptedDocument(doc);
             auditService.record(
-                    actorEmail,
+                    actorLabel,
                     isRescan ? "DOCUMENT_RESCAN_ACCEPTED" : "DOCUMENT_ACCEPTED",
                     doc.getId(),
                     "ClamAV scan clean for " + doc.getOriginalFileName()
@@ -234,7 +394,7 @@ public class DocumentService {
             doc.setScanDetails(scanResult.message());
             doc.setExtractionMethod(null);
             auditService.record(
-                    actorEmail,
+                    actorLabel,
                     "DOCUMENT_REJECTED_MALWARE",
                     doc.getId(),
                     scanResult.message()
@@ -244,7 +404,7 @@ public class DocumentService {
             doc.setScanStatus(ScanStatus.SCANNER_UNAVAILABLE);
             doc.setScanDetails(scanResult.message());
             auditService.record(
-                    actorEmail,
+                    actorLabel,
                     "DOCUMENT_QUARANTINED_PENDING_SCAN",
                     doc.getId(),
                     scanResult.message()
@@ -253,12 +413,14 @@ public class DocumentService {
     }
 
     private void extractAcceptedDocument(Document doc) {
-        try (InputStream content = fileStorage.openStream(doc.getStoredPath())) {
+        try {
             String mimeType = doc.getMimeType();
             String text;
             ExtractionMethod method;
             if ("image/png".equalsIgnoreCase(mimeType) || "image/jpeg".equalsIgnoreCase(mimeType)) {
-                text = ocrExtractor.extractText(content, mimeType);
+                try (InputStream content = fileStorage.openStream(doc.getStoredPath())) {
+                    text = ocrExtractor.extractText(content, mimeType);
+                }
                 method = ExtractionMethod.TESSERACT_OCR;
             } else if ("application/pdf".equalsIgnoreCase(mimeType)) {
                 try (InputStream tikaContent = fileStorage.openStream(doc.getStoredPath())) {
@@ -267,13 +429,17 @@ public class DocumentService {
                     text = null;
                 }
                 if (text == null || text.trim().length() < 20) {
-                    text = ocrExtractor.extractText(content, mimeType);
+                    try (InputStream ocrContent = fileStorage.openStream(doc.getStoredPath())) {
+                        text = ocrExtractor.extractText(ocrContent, mimeType);
+                    }
                     method = ExtractionMethod.TESSERACT_OCR;
                 } else {
                     method = ExtractionMethod.TIKA;
                 }
             } else {
-                text = textExtractor.extract(content, mimeType);
+                try (InputStream content = fileStorage.openStream(doc.getStoredPath())) {
+                    text = textExtractor.extract(content, mimeType);
+                }
                 method = ExtractionMethod.TIKA;
             }
             doc.setExtractedText(text == null ? "" : text.trim());
@@ -284,24 +450,102 @@ public class DocumentService {
         }
     }
 
-    private Document findAndAuthorize(UUID id, JwtPrincipal actor) {
+    private Document findAndAuthorize(UUID id, AccessCaller caller) {
         Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
-        boolean isAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actor.role());
-        if (!isAdmin && !doc.getOwnerUserId().equals(actor.userId())) {
+        if (!accessPolicy.canReadDocument(caller, doc)) {
+            // ACCESS.md Rule 5: Unauthorized IDs always return 404.
             throw new ApiException(HttpStatus.NOT_FOUND, "Document not found");
         }
         return doc;
     }
 
+    private DocumentDtos.DocumentResponse toSingleResponse(Document doc, boolean redactText) {
+        User owner = doc.getOwnerUserId() != null ? userRepository.findById(doc.getOwnerUserId()).orElse(null) : null;
+        String clientName = doc.getApiClientId() != null
+                ? apiClientRepository.findById(doc.getApiClientId()).map(ApiClient::getName).orElse(null)
+                : null;
+        DocumentCollection col = doc.getCollectionId() != null
+                ? collectionRepository.findById(doc.getCollectionId()).orElse(null)
+                : null;
+        return toResponse(doc, owner, clientName, col, redactText);
+    }
+
+    private DocumentDtos.DocumentResponse toResponse(
+            Document doc,
+            User owner,
+            String apiClientName,
+            DocumentCollection collection,
+            boolean redactText
+    ) {
+        String displayOwnerName = owner != null
+                ? owner.getName()
+                : (apiClientName != null ? "System: " + apiClientName : "Unknown");
+        String displayOwnerDept = owner != null ? owner.getDepartment() : null;
+        return DocumentDtos.DocumentResponse.from(
+                doc,
+                displayOwnerName,
+                displayOwnerDept,
+                apiClientName,
+                collection != null ? collection.getCode() : null,
+                collection != null ? collection.getName() : null,
+                redactText
+        );
+    }
+
     private Map<UUID, User> resolveOwners(List<Document> docs) {
-        List<UUID> ownerIds = docs.stream().map(Document::getOwnerUserId).distinct().toList();
+        List<UUID> ownerIds = docs.stream()
+                .map(Document::getOwnerUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ownerIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
         return userRepository.findAllById(ownerIds).stream()
                 .collect(Collectors.toMap(User::getId, u -> u));
+    }
+
+    private Map<UUID, ApiClient> resolveClients(List<Document> docs) {
+        List<UUID> clientIds = docs.stream()
+                .map(Document::getApiClientId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (clientIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return apiClientRepository.findAllById(clientIds).stream()
+                .collect(Collectors.toMap(ApiClient::getId, c -> c));
+    }
+
+    private Map<UUID, DocumentCollection> resolveCollections(List<Document> docs) {
+        List<UUID> colIds = docs.stream()
+                .map(Document::getCollectionId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (colIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<UUID, DocumentCollection> result = new HashMap<>();
+        for (DocumentCollection c : collectionRepository.findAllById(colIds)) {
+            result.put(c.getId(), c);
+        }
+        return result;
     }
 
     private String generateReferenceCode() {
         String token = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase(Locale.ROOT);
         return "SDSS-" + Year.now().getValue() + "-" + token;
+    }
+
+    private String sha256Hex(byte[] bytes) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(bytes));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
+        }
     }
 }

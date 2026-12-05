@@ -1,13 +1,17 @@
 package com.sdss.common.health;
 
+import com.sdss.audit.AuditService;
 import com.sdss.common.error.GlobalExceptionHandler;
 import com.sdss.common.security.JwtAuthenticationFilter;
 import com.sdss.common.security.JwtService;
 import com.sdss.common.security.SecurityConfig;
+import com.sdss.system.ApiClientRepository;
+import com.sdss.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,6 +24,15 @@ class HealthControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private ApiClientRepository apiClientRepository;
+
+    @MockitoBean
+    private UserRepository userRepository;
+
+    @MockitoBean
+    private AuditService auditService;
 
     @Test
     void healthEndpointReturnsUpWithoutAuth() throws Exception {

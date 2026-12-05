@@ -256,14 +256,19 @@ class DocumentQuarantineIntegrationTest {
                         .header("Authorization", "Bearer " + staffToken))
                 .andExpect(status().isConflict());
 
-        // ClamAV recovers -> Admin triggers rescan -> ACCEPTED
+        // ClamAV recovers -> Admin triggers rescan -> ACCEPTED (text redacted for ungranted Admin per ACCESS.md Rule 2)
         Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean after retry"));
         mockMvc.perform(post("/api/v1/documents/" + id + "/rescan")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"))
                 .andExpect(jsonPath("$.storageZone").value("CLEAN_VAULT"))
-                .andExpect(jsonPath("$.downloadable").value(true));
+                .andExpect(jsonPath("$.extractedText").isEmpty());
+
+        // Permitted uploader can now download the verified ACCEPTED file
+        mockMvc.perform(get("/api/v1/documents/" + id + "/file")
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -297,27 +302,39 @@ class DocumentQuarantineIntegrationTest {
     @Test
     void staffCannotInspectOrDownloadAnotherUsersDocument() throws Exception {
         Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        MockMultipartFile adminFile = new MockMultipartFile(
+        String hrToken = createAndActivateStaffUser("HR", "OFFICER");
+        MockMultipartFile hrFile = new MockMultipartFile(
                 "file",
-                "admin-report.txt",
+                "hr-letter.txt",
                 "text/plain",
                 "confidential".getBytes(StandardCharsets.UTF_8)
         );
 
         MvcResult result = mockMvc.perform(multipart("/api/v1/documents")
-                        .file(adminFile)
-                        .header("Authorization", "Bearer " + adminToken))
+                        .file(hrFile)
+                        .param("collectionCode", "EMPLOYEE_FILES")
+                        .header("Authorization", "Bearer " + hrToken))
                 .andExpect(status().isCreated())
                 .andReturn();
 
-        UUID adminDocId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+        UUID hrDocId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
 
-        mockMvc.perform(get("/api/v1/documents/" + adminDocId)
+        // Construction officer cannot read HR's Employee Files document -> 404
+        mockMvc.perform(get("/api/v1/documents/" + hrDocId)
                         .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isNotFound());
+
+        // System Admin without an explicit grant also gets 404 (ACCESS.md Rule 2)
+        mockMvc.perform(get("/api/v1/documents/" + hrDocId)
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNotFound());
     }
 
     private String createAndActivateStaffUser() throws Exception {
+        return createAndActivateStaffUser("CONSTRUCTION", "OFFICER");
+    }
+
+    private String createAndActivateStaffUser(String departmentCode, String position) throws Exception {
         String email = "staff.doc+" + UUID.randomUUID() + "@buildco.test";
         MvcResult inviteRes = mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", "Bearer " + adminToken)
@@ -325,8 +342,8 @@ class DocumentQuarantineIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "Tariq Mansoor",
                                 "email", email,
-                                "departmentCode", "CONSTRUCTION",
-                                "position", "OFFICER"
+                                "departmentCode", departmentCode,
+                                "position", position
                         ))))
                 .andExpect(status().isCreated())
                 .andReturn();

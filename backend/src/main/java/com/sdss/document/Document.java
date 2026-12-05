@@ -22,11 +22,32 @@ public class Document {
     @Column(name = "reference_code", nullable = false, unique = true, length = 32)
     private String referenceCode;
 
-    @Column(name = "owner_user_id", nullable = false)
+    @Column(name = "owner_user_id")
     private UUID ownerUserId;
 
     @Column(name = "api_client_id")
     private UUID apiClientId;
+
+    @Column(name = "submitted_on_behalf_of_user_id")
+    private UUID submittedOnBehalfOfUserId;
+
+    @Column(name = "collection_id")
+    private UUID collectionId;
+
+    @Column(length = 255)
+    private String title;
+
+    @Column(name = "document_type", length = 80)
+    private String documentType;
+
+    @Column(name = "subject_user_id")
+    private UUID subjectUserId;
+
+    @Column(name = "external_reference", length = 120)
+    private String externalReference;
+
+    @Column(length = 64)
+    private String checksum;
 
     @Column(name = "original_file_name", nullable = false, length = 255)
     private String originalFileName;
@@ -108,6 +129,62 @@ public class Document {
 
     public void setApiClientId(UUID apiClientId) {
         this.apiClientId = apiClientId;
+    }
+
+    public UUID getSubmittedOnBehalfOfUserId() {
+        return submittedOnBehalfOfUserId;
+    }
+
+    public void setSubmittedOnBehalfOfUserId(UUID submittedOnBehalfOfUserId) {
+        this.submittedOnBehalfOfUserId = submittedOnBehalfOfUserId;
+    }
+
+    public UUID getCollectionId() {
+        return collectionId;
+    }
+
+    public void setCollectionId(UUID collectionId) {
+        this.collectionId = collectionId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDocumentType() {
+        return documentType;
+    }
+
+    public void setDocumentType(String documentType) {
+        this.documentType = documentType;
+    }
+
+    public UUID getSubjectUserId() {
+        return subjectUserId;
+    }
+
+    public void setSubjectUserId(UUID subjectUserId) {
+        this.subjectUserId = subjectUserId;
+    }
+
+    public String getExternalReference() {
+        return externalReference;
+    }
+
+    public void setExternalReference(String externalReference) {
+        this.externalReference = externalReference;
+    }
+
+    public String getChecksum() {
+        return checksum;
+    }
+
+    public void setChecksum(String checksum) {
+        this.checksum = checksum;
     }
 
     public String getOriginalFileName() {

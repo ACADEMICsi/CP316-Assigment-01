@@ -1,7 +1,7 @@
 import { apiRequest } from './client';
 
-export type UserRole = 'ADMIN' | 'STAFF';
-export type UserPosition = 'OFFICER' | 'HEAD' | 'SYSTEM_ADMIN';
+export type UserRole = 'ADMIN' | 'STAFF' | 'DEVELOPER';
+export type UserPosition = 'OFFICER' | 'HEAD' | 'SYSTEM_ADMIN' | 'DEVELOPER';
 export type UserStatus = 'INVITED' | 'ACTIVE' | 'DISABLED' | 'PENDING' | 'REJECTED';
 
 export interface UserSummary {
@@ -10,6 +10,7 @@ export interface UserSummary {
   email: string;
   departmentCode: string | null;
   department: string | null;
+  organizationName?: string | null;
   position: UserPosition;
   role: UserRole;
   status: UserStatus;
@@ -37,12 +38,19 @@ export function canManagePeople(user: UserSummary | null): boolean {
   return user.role === 'ADMIN' || user.departmentCode === 'HR';
 }
 
+export function canManageAccess(user: UserSummary | null): boolean {
+  if (!user) return false;
+  return user.role === 'ADMIN' || user.position === 'HEAD';
+}
+
 export function formatPosition(position: UserPosition): string {
   switch (position) {
     case 'HEAD':
       return 'Department Head';
     case 'SYSTEM_ADMIN':
       return 'System Administrator';
+    case 'DEVELOPER':
+      return 'External Developer';
     default:
       return 'Officer';
   }

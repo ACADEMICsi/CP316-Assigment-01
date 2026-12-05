@@ -36,7 +36,11 @@ export function LoginPage() {
 
     try {
       const user = await login(email.trim(), password);
-      navigate(canManagePeople(user) ? '/admin/users' : '/dashboard', { replace: true });
+      if (user.role === 'DEVELOPER') {
+        navigate('/developer-portal', { replace: true });
+      } else {
+        navigate(canManagePeople(user) ? '/admin/users' : '/dashboard', { replace: true });
+      }
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -138,12 +142,19 @@ export function LoginPage() {
           {submitting ? 'Signing in...' : 'Log in'}
         </button>
 
-        <div className="border-t border-[#e2e8f0] pt-5 text-xs leading-relaxed text-[#64748b]">
+        <div className="border-t border-[#e2e8f0] pt-5 text-xs leading-relaxed text-[#64748b] space-y-2">
           <p>
             New employee? Ask HR or your system administrator for a single-use account setup link,
             or{' '}
             <Link to="/set-password" className="font-medium text-[#0f172a] underline underline-offset-2">
               enter an existing setup token
+            </Link>
+            .
+          </p>
+          <p>
+            External developer or partner system?{' '}
+            <Link to="/developers" className="font-medium text-[#0f172a] underline underline-offset-2">
+              Apply for API access at /developers
             </Link>
             .
           </p>
