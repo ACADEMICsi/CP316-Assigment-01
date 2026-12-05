@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { EnvelopeSimple } from '@phosphor-icons/react';
+import { EnvelopeSimple, WarningCircle } from '@phosphor-icons/react';
 import { requestPasswordReset } from '../api/auth';
 import { ApiError } from '../api/client';
 import { AuthSplitLayout } from '../components/AuthSplitLayout';
@@ -50,18 +50,18 @@ export function ForgotPasswordPage() {
     >
       {submittedMessage ? (
         <div className="space-y-6">
-          <div className="rounded-[14px] border border-[#ebebeb] bg-[#f7f7f7] p-6">
+          <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-5">
             <div className="flex items-start gap-3">
               <EnvelopeSimple
-                size={22}
+                size={20}
                 weight="regular"
-                className="mt-0.5 shrink-0 text-[#222222]"
+                className="mt-0.5 shrink-0 text-[#2563eb]"
                 aria-hidden="true"
               />
-              <div className="space-y-1.5 text-sm leading-relaxed text-[#3f3f3f]">
-                <p className="font-medium text-[#222222]">Check your inbox</p>
+              <div className="space-y-1.5 text-sm leading-relaxed text-[#334155]">
+                <p className="font-semibold text-[#0f172a]">Check your inbox</p>
                 <p>{submittedMessage}</p>
-                <p className="text-xs text-[#6a6a6a]">
+                <p className="text-xs text-[#64748b]">
                   If you do not receive an email, contact an administrator for a manual reset link.
                 </p>
               </div>
@@ -70,7 +70,7 @@ export function ForgotPasswordPage() {
 
           <Link
             to="/login"
-            className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#e00b41] px-6 text-base font-medium text-white hover:bg-[#c10938] transition-colors"
+            className="sdss-btn-3d h-11 w-full px-5 text-sm"
           >
             Back to log in
           </Link>
@@ -80,14 +80,15 @@ export function ForgotPasswordPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-[#c13515]/30 bg-[#fff5f5] px-4 py-3 text-sm text-[#c13515]"
+              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#dc2626]"
             >
-              {error}
+              <WarningCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
           <div>
-            <label htmlFor="forgot-email" className="block text-sm font-medium text-[#222222] mb-1.5">
+            <label htmlFor="forgot-email" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
               Work email
             </label>
             <input
@@ -100,10 +101,10 @@ export function ForgotPasswordPage() {
               aria-invalid={Boolean(fieldError)}
               aria-describedby={fieldError ? 'forgot-email-error' : undefined}
               className="sdss-input"
-              placeholder="name@organisation.org"
+              placeholder="name@company.com"
             />
             {fieldError && (
-              <p id="forgot-email-error" className="mt-1.5 text-sm text-[#c13515]">
+              <p id="forgot-email-error" className="mt-1.5 text-xs text-[#dc2626]">
                 {fieldError}
               </p>
             )}
@@ -112,16 +113,16 @@ export function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#e00b41] px-6 text-base font-medium text-white hover:bg-[#c10938] disabled:cursor-not-allowed disabled:bg-[#f3a6b8] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
+            className="sdss-btn-3d h-11 w-full px-5 text-sm"
           >
             {submitting ? 'Sending reset link...' : 'Send reset link'}
           </button>
 
-          <p className="border-t border-[#ebebeb] pt-5 text-sm text-[#6a6a6a]">
+          <p className="border-t border-[#e2e8f0] pt-5 text-xs text-[#64748b]">
             Remembered your password?{' '}
             <Link
               to="/login"
-              className="font-medium text-[#222222] underline underline-offset-2 hover:text-[#e00b41]"
+              className="font-medium text-[#2563eb] hover:text-[#1d4ed8] hover:underline"
             >
               Back to log in
             </Link>

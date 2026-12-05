@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Plus, X } from '@phosphor-icons/react';
+import {
+  CheckCircle,
+  EnvelopeSimple,
+  MagnifyingGlass,
+  Plus,
+  Prohibit,
+  Users,
+  X,
+} from '@phosphor-icons/react';
 import {
   createResetLink,
   inviteUser,
@@ -20,18 +28,35 @@ import {
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ActionLinkModal } from '../components/ActionLinkModal';
+import { AccountLifecycleDonut, DepartmentHeadcountChart } from '../components/AdminVisuals';
 import { AppShell } from '../components/AppShell';
+import { useTheme } from '../theme/ThemeContext';
 
-const STATUS_BADGE: Record<UserStatus, string> = {
-  INVITED: 'bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe]',
-  ACTIVE: 'bg-[#ecfdf5] text-[#166534] border-[#a7f3d0]',
-  DISABLED: 'bg-[#f2f2f2] text-[#6a6a6a] border-[#dddddd]',
-  PENDING: 'bg-[#fffbeb] text-[#92400e] border-[#fde68a]',
-  REJECTED: 'bg-[#fef2f2] text-[#991b1b] border-[#fecaca]',
+const STATUS_BADGE_DARK: Record<UserStatus, string> = {
+  INVITED: 'border-blue-500/35 bg-blue-500/15 text-[#60a5fa]',
+  ACTIVE: 'border-emerald-500/35 bg-emerald-500/15 text-[#4ade80]',
+  DISABLED: 'border-slate-600/80 bg-slate-800/80 text-slate-300',
+  PENDING: 'border-amber-500/35 bg-amber-500/15 text-[#fbbf24]',
+  REJECTED: 'border-red-500/35 bg-red-500/15 text-[#f87171]',
 };
+
+const STATUS_BADGE_LIGHT: Record<UserStatus, string> = {
+  INVITED: 'border-blue-200 bg-blue-50 text-[#1d4ed8]',
+  ACTIVE: 'border-emerald-200 bg-emerald-50 text-[#15803d]',
+  DISABLED: 'border-slate-300 bg-slate-100 text-slate-600',
+  PENDING: 'border-amber-200 bg-amber-50 text-[#b45309]',
+  REJECTED: 'border-red-200 bg-red-50 text-[#dc2626]',
+};
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
+  const { isDark } = useTheme();
   const isAdmin = currentUser?.role === 'ADMIN';
 
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -44,7 +69,10 @@ export function AdminUsersPage() {
     data: ActionLinkResponse;
   } | null>(null);
 
-  // Add person modal
+  const [search, setSearch] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('');
+
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -54,7 +82,6 @@ export function AdminUsersPage() {
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  // Edit department/position modal
   const [editingUser, setEditingUser] = useState<UserSummary | null>(null);
   const [editDeptCode, setEditDeptCode] = useState('');
   const [editPosition, setEditPosition] = useState<UserPosition>('OFFICER');
@@ -78,6 +105,31 @@ export function AdminUsersPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (deptFilter) {
+        const userDept = u.departmentCode || 'UNASSIGNED';
+        if (userDept !== deptFilter) return false;
+      }
+      if (statusFilter && u.status !== statusFilter) return false;
+      if (
+        q &&
+        !u.name.toLowerCase().includes(q) &&
+        !u.email.toLowerCase().includes(q) &&
+        !(u.department || '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [users, search, deptFilter, statusFilter]);
+
+  const activeCount = users.filter((u) => u.status === 'ACTIVE').length;
+  const invitedCount = users.filter((u) => u.status === 'INVITED').length;
+  const disabledCount = users.filter((u) => u.status === 'DISABLED').length;
+  const statusStyles = isDark ? STATUS_BADGE_DARK : STATUS_BADGE_LIGHT;
 
   async function handleInviteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -166,10 +218,16 @@ export function AdminUsersPage() {
     }
   }
 
+  const cardClass = isDark ? 'sdss-admin-card' : 'sdss-glass-card';
+  const bezelClass = isDark ? 'sdss-admin-bezel' : 'sdss-glass-bezel';
+  const secondaryBtn = isDark ? 'sdss-btn-3d-ink' : 'sdss-btn-3d-secondary';
+  const inputModalClass = isDark ? 'sdss-input-dark' : 'sdss-input';
+
   return (
     <AppShell
-      title="People"
-      description="Onboard staff with department and position, update transfers, disable departing accounts, or send password reset links."
+      eyebrow="Access & Identity Governance"
+      title="People directory"
+      description="Issue company accounts bound to construction departments, manage transfers, revoke departing staff, or dispatch one-time setup links."
       actions={
         <button
           type="button"
@@ -177,330 +235,603 @@ export function AdminUsersPage() {
             setInviteError(null);
             setInviteOpen(true);
           }}
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#e00b41] px-4 text-sm font-medium text-white hover:bg-[#c10938] transition-colors"
+          className="sdss-btn-3d h-10 px-4 text-xs"
         >
-          <Plus size={16} weight="regular" aria-hidden="true" />
+          <Plus size={15} weight="bold" aria-hidden="true" />
           Add person
         </button>
       }
     >
-      {error && (
-        <div
-          role="alert"
-          className="mb-5 rounded-lg border border-[#c13515]/30 bg-[#fff5f5] px-4 py-3 text-sm text-[#c13515]"
-        >
-          {error}
-        </div>
-      )}
+      <div className="sdss-launch space-y-6">
+        {error && (
+          <div
+            role="alert"
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-200 bg-red-50 text-[#dc2626]'
+            }`}
+          >
+            {error}
+          </div>
+        )}
 
-      {loading ? (
-        <div className="rounded-[14px] border border-[#ebebeb] bg-white p-8 text-sm text-[#6a6a6a]">
-          Loading people directory...
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-[14px] border border-[#ebebeb] bg-white">
-          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#ebebeb] text-xs font-medium text-[#6a6a6a]">
-                <th className="px-5 py-3.5">Person</th>
-                <th className="px-5 py-3.5">Department</th>
-                <th className="px-5 py-3.5">Position</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#ebebeb]">
-              {users.map((u) => {
-                const isSelf = currentUser?.id === u.id;
-                const isProtectedAdmin = !isAdmin && u.role === 'ADMIN';
-                const isBusy = busyId === u.id;
-                const canReset = !isProtectedAdmin && (u.status === 'ACTIVE' || u.status === 'INVITED');
-                const canToggleDisable =
-                  !isSelf && !isProtectedAdmin && (u.status === 'ACTIVE' || u.status === 'DISABLED');
+        {/* Top KPI Cards */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`${cardClass} p-5`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Total personnel
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
+                  isDark
+                    ? 'border-blue-500/30 bg-blue-500/15 text-[#60a5fa]'
+                    : 'border-blue-200 bg-blue-50 text-[#2563eb]'
+                }`}
+              >
+                <Users size={16} weight="bold" aria-hidden="true" />
+              </span>
+            </div>
+            <p className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+              {users.length}
+            </p>
+            <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Across {departments.length} departments
+            </p>
+          </div>
 
-                return (
-                  <tr key={u.id} className="hover:bg-[#f7f7f7]/70 transition-colors">
-                    <td className="px-5 py-4">
-                      <p className="font-medium text-[#222222]">{u.name}</p>
-                      <p className="text-xs text-[#6a6a6a]">{u.email}</p>
-                    </td>
-                    <td className="px-5 py-4 text-[#3f3f3f]">{u.department || '-'}</td>
-                    <td className="px-5 py-4 text-[#222222]">{formatPosition(u.position)}</td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[u.status]}`}
-                      >
-                        {u.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        {!isProtectedAdmin && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => openEditModal(u)}
-                            className="h-9 rounded-lg border border-[#dddddd] bg-white px-3 text-xs font-medium text-[#222222] hover:bg-[#f7f7f7] disabled:opacity-50"
-                          >
-                            Move
-                          </button>
-                        )}
-                        {canReset && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleResetLink(u)}
-                            className="h-9 rounded-lg border border-[#dddddd] bg-white px-3 text-xs font-medium text-[#222222] hover:bg-[#f7f7f7] disabled:opacity-50"
-                          >
-                            Reset link
-                          </button>
-                        )}
-                        {canToggleDisable && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleToggleDisable(u)}
-                            className="h-9 rounded-lg border border-[#dddddd] bg-white px-3 text-xs font-medium text-[#222222] hover:bg-[#f7f7f7] disabled:opacity-50"
-                          >
-                            {u.status === 'DISABLED' ? 'Enable' : 'Disable'}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className={`${cardClass} p-5`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Active accounts
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
+                  isDark
+                    ? 'border-emerald-500/30 bg-emerald-500/15 text-[#4ade80]'
+                    : 'border-emerald-200 bg-emerald-50 text-[#16a34a]'
+                }`}
+              >
+                <CheckCircle size={16} weight="bold" aria-hidden="true" />
+              </span>
+            </div>
+            <p className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+              {activeCount}
+            </p>
+            <p className={`mt-1 text-xs ${isDark ? 'text-emerald-400/90' : 'text-[#16a34a]'}`}>
+              Verified session access
+            </p>
+          </div>
+
+          <div className={`${cardClass} p-5`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Pending setup
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
+                  isDark
+                    ? 'border-indigo-500/30 bg-indigo-500/15 text-[#a5b4fc]'
+                    : 'border-indigo-200 bg-indigo-50 text-[#4f46e5]'
+                }`}
+              >
+                <EnvelopeSimple size={16} weight="bold" aria-hidden="true" />
+              </span>
+            </div>
+            <p className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+              {invitedCount}
+            </p>
+            <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              24h onboarding links active
+            </p>
+          </div>
+
+          <div className={`${cardClass} p-5`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Disabled accounts
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
+                  isDark
+                    ? 'border-slate-600/60 bg-slate-800/80 text-slate-300'
+                    : 'border-slate-200 bg-slate-100 text-slate-600'
+                }`}
+              >
+                <Prohibit size={16} weight="bold" aria-hidden="true" />
+              </span>
+            </div>
+            <p className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+              {disabledCount}
+            </p>
+            <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Revoked refresh tokens
+            </p>
+          </div>
         </div>
-      )}
+
+        {/* Interactive Graph Illustrations */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <DepartmentHeadcountChart
+              users={users}
+              departments={departments}
+              selectedDept={deptFilter}
+              onSelectDept={setDeptFilter}
+            />
+          </div>
+          <div className="lg:col-span-5">
+            <AccountLifecycleDonut
+              users={users}
+              selectedStatus={statusFilter}
+              onSelectStatus={setStatusFilter}
+            />
+          </div>
+        </div>
+
+        {/* Framed Personnel Table */}
+        <div className={bezelClass}>
+          <div className={`${cardClass} overflow-hidden`}>
+            <div
+              className={`flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
+                isDark ? 'border-slate-800/85' : 'border-slate-200/85'
+              }`}
+            >
+              <div>
+                <h2 className={`text-base font-bold ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+                  Company directory
+                </h2>
+                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Showing {filteredUsers.length} of {users.length} accounts
+                  {deptFilter ? ` - Unit: ${deptFilter}` : ''}
+                  {statusFilter ? ` - Status: ${statusFilter}` : ''}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {(deptFilter || statusFilter || search) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeptFilter('');
+                      setStatusFilter('');
+                      setSearch('');
+                    }}
+                    className={`h-9 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-blue-500/50 hover:text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-[#0f172a]'
+                    }`}
+                  >
+                    Reset filters
+                  </button>
+                )}
+                <div className="relative w-full sm:w-64">
+                  <MagnifyingGlass
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter by name or email..."
+                    aria-label="Filter people directory"
+                    className={`h-9 w-full rounded-lg border pl-9 pr-3 text-xs focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/25 ${
+                      isDark
+                        ? 'border-slate-700/90 bg-[#090d16] text-slate-100 placeholder:text-slate-500'
+                        : 'border-slate-200 bg-white text-[#0f172a] placeholder:text-slate-400'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className={`p-8 text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Loading people directory...
+              </div>
+            ) : filteredUsers.length === 0 ? (
+              <div className={`p-10 text-center text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                No personnel accounts match the active filter criteria.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr
+                      className={`border-b text-xs font-semibold uppercase tracking-wider ${
+                        isDark
+                          ? 'border-slate-800/90 bg-[#090d16]/70 text-slate-400'
+                          : 'border-slate-200/90 bg-slate-50/90 text-slate-500'
+                      }`}
+                    >
+                      <th className="px-5 py-3.5">Person</th>
+                      <th className="px-5 py-3.5">Department</th>
+                      <th className="px-5 py-3.5">Position</th>
+                      <th className="px-5 py-3.5">Status</th>
+                      <th className="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-200/80'}`}>
+                    {filteredUsers.map((u) => {
+                      const isSelf = currentUser?.id === u.id;
+                      const isProtectedAdmin = !isAdmin && u.role === 'ADMIN';
+                      const isBusy = busyId === u.id;
+                      const canReset =
+                        !isProtectedAdmin && (u.status === 'ACTIVE' || u.status === 'INVITED');
+                      const canToggleDisable =
+                        !isSelf &&
+                        !isProtectedAdmin &&
+                        (u.status === 'ACTIVE' || u.status === 'DISABLED');
+
+                      return (
+                        <tr
+                          key={u.id}
+                          className={`transition-colors ${
+                            isDark ? 'hover:bg-slate-900/55' : 'hover:bg-slate-50/80'
+                          }`}
+                        >
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                                  isDark
+                                    ? 'border-slate-700 bg-gradient-to-br from-slate-800 to-slate-950 text-[#93c5fd]'
+                                    : 'border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 text-[#1d4ed8]'
+                                }`}
+                              >
+                                {getInitials(u.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <p className={`truncate font-semibold ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+                                  {u.name}
+                                </p>
+                                <p className={`truncate text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  {u.email}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                                isDark
+                                  ? 'border-slate-800 bg-slate-900/80 text-slate-200'
+                                  : 'border-slate-200 bg-slate-100/80 text-slate-700'
+                              }`}
+                            >
+                              {u.department || 'Unassigned'}
+                            </span>
+                          </td>
+                          <td className={`px-5 py-4 text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                            {formatPosition(u.position)}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyles[u.status]}`}
+                            >
+                              {u.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              {!isProtectedAdmin && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => openEditModal(u)}
+                                  className={`${secondaryBtn} h-8 px-3 text-xs disabled:opacity-50`}
+                                >
+                                  Move
+                                </button>
+                              )}
+                              {canReset && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleResetLink(u)}
+                                  className={`${secondaryBtn} h-8 px-3 text-xs disabled:opacity-50`}
+                                >
+                                  Reset link
+                                </button>
+                              )}
+                              {canToggleDisable && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleToggleDisable(u)}
+                                  className={`inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                                    u.status === 'DISABLED'
+                                      ? isDark
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-[#4ade80] hover:bg-emerald-500/25'
+                                        : 'border-emerald-300 bg-emerald-50 text-[#15803d] hover:bg-emerald-100'
+                                      : isDark
+                                      ? 'border-red-500/35 bg-red-500/10 text-[#f87171] hover:bg-red-500/20'
+                                      : 'border-red-200 bg-red-50 text-[#dc2626] hover:bg-red-100'
+                                  }`}
+                                >
+                                  {u.status === 'DISABLED' ? 'Enable' : 'Disable'}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       {inviteOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="invite-modal-title"
         >
-          <div className="w-full max-w-md rounded-[14px] bg-white p-6 sdss-card-shadow">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 id="invite-modal-title" className="text-lg font-semibold text-[#222222]">
-                  Add person
-                </h2>
-                <p className="mt-1 text-sm text-[#6a6a6a]">
-                  Department and position determine default library access. A 24-hour setup link
-                  will be created.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(false)}
-                aria-label="Close add person dialog"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#f2f2f2] text-[#222222]"
-              >
-                <X size={16} weight="regular" />
-              </button>
-            </div>
-
-            <form onSubmit={handleInviteSubmit} noValidate className="mt-5 space-y-4">
-              {inviteError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-[#c13515]/30 bg-[#fff5f5] px-4 py-3 text-sm text-[#c13515]"
-                >
-                  {inviteError}
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="invite-name" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Full name
-                </label>
-                <input
-                  id="invite-name"
-                  type="text"
-                  value={inviteName}
-                  onChange={(e) => setInviteName(e.target.value)}
-                  className="sdss-input"
-                  placeholder="Daniel Mollel"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="invite-email" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Work email
-                </label>
-                <input
-                  id="invite-email"
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  className="sdss-input"
-                  placeholder="daniel.mollel@company.com"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="invite-dept" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Department
-                </label>
-                <select
-                  id="invite-dept"
-                  value={inviteDeptCode}
-                  onChange={(e) => setInviteDeptCode(e.target.value)}
-                  className="sdss-input"
-                >
-                  {departments.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="invite-position" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Position
-                </label>
-                <select
-                  id="invite-position"
-                  value={invitePosition}
-                  onChange={(e) => setInvitePosition(e.target.value as UserPosition)}
-                  className="sdss-input"
-                >
-                  <option value="OFFICER">Officer</option>
-                  <option value="HEAD">Department Head</option>
-                  {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
-                </select>
-              </div>
-
-              {isAdmin && (
+          <div className={`${isDark ? 'sdss-media-frame-dark' : 'sdss-media-frame'} w-full max-w-md`}>
+            <div
+              className={`rounded-[14px] border p-6 ${
+                isDark
+                  ? 'border-slate-800 bg-[#0f172a] text-slate-100'
+                  : 'border-slate-200 bg-white text-[#0f172a]'
+              }`}
+            >
+              <div className="flex items-start justify-between">
                 <div>
-                  <label htmlFor="invite-role" className="block text-sm font-medium text-[#222222] mb-1.5">
-                    Platform role
-                  </label>
-                  <select
-                    id="invite-role"
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as UserRole)}
-                    className="sdss-input"
+                  <h2
+                    id="invite-modal-title"
+                    className={`text-lg font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-[#0f172a]'}`}
                   >
-                    <option value="STAFF">Staff</option>
-                    <option value="ADMIN">System Administrator</option>
-                  </select>
+                    Add person
+                  </h2>
+                  <p className={`mt-1 text-xs leading-5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Department and position determine default library access. A 24-hour setup link will be created.
+                  </p>
                 </div>
-              )}
-
-              <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setInviteOpen(false)}
-                  className="h-11 rounded-lg border border-[#dddddd] bg-white px-4 text-sm font-medium text-[#222222]"
+                  aria-label="Close add person dialog"
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer ${
+                    isDark
+                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-[#0f172a]'
+                  }`}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={inviting}
-                  className="h-11 rounded-lg bg-[#e00b41] px-5 text-sm font-medium text-white hover:bg-[#c10938] disabled:bg-[#f3a6b8]"
-                >
-                  {inviting ? 'Creating link...' : 'Create setup link'}
+                  <X size={15} weight="bold" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleInviteSubmit} noValidate className="mt-5 space-y-4">
+                {inviteError && (
+                  <div
+                    role="alert"
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                      isDark
+                        ? 'border-red-500/40 bg-red-500/15 text-red-300'
+                        : 'border-red-200 bg-red-50 text-[#dc2626]'
+                    }`}
+                  >
+                    {inviteError}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="invite-name" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Full name
+                  </label>
+                  <input
+                    id="invite-name"
+                    type="text"
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    className={inputModalClass}
+                    placeholder="Daniel Mollel"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="invite-email" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Work email
+                  </label>
+                  <input
+                    id="invite-email"
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    className={inputModalClass}
+                    placeholder="daniel.mollel@company.com"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="invite-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Department
+                  </label>
+                  <select
+                    id="invite-dept"
+                    value={inviteDeptCode}
+                    onChange={(e) => setInviteDeptCode(e.target.value)}
+                    className={inputModalClass}
+                  >
+                    {departments.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="invite-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Position
+                  </label>
+                  <select
+                    id="invite-position"
+                    value={invitePosition}
+                    onChange={(e) => setInvitePosition(e.target.value as UserPosition)}
+                    className={inputModalClass}
+                  >
+                    <option value="OFFICER">Officer</option>
+                    <option value="HEAD">Department Head</option>
+                    {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
+                  </select>
+                </div>
+
+                {isAdmin && (
+                  <div>
+                    <label htmlFor="invite-role" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                      Platform role
+                    </label>
+                    <select
+                      id="invite-role"
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as UserRole)}
+                      className={inputModalClass}
+                    >
+                      <option value="STAFF">Staff</option>
+                      <option value="ADMIN">System Administrator</option>
+                    </select>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setInviteOpen(false)}
+                    className={`${secondaryBtn} h-10 px-4 text-xs`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={inviting}
+                    className="sdss-btn-3d h-10 px-4 text-xs"
+                  >
+                    {inviting ? 'Creating link...' : 'Create setup link'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}
 
       {editingUser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-modal-title"
         >
-          <div className="w-full max-w-md rounded-[14px] bg-white p-6 sdss-card-shadow">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 id="edit-modal-title" className="text-lg font-semibold text-[#222222]">
-                  Update department and position
-                </h2>
-                <p className="mt-1 text-sm text-[#6a6a6a]">
-                  {editingUser.name} ({editingUser.email})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                aria-label="Close edit dialog"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#f2f2f2] text-[#222222]"
-              >
-                <X size={16} weight="regular" />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} noValidate className="mt-5 space-y-4">
-              {editError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-[#c13515]/30 bg-[#fff5f5] px-4 py-3 text-sm text-[#c13515]"
-                >
-                  {editError}
+          <div className={`${isDark ? 'sdss-media-frame-dark' : 'sdss-media-frame'} w-full max-w-md`}>
+            <div
+              className={`rounded-[14px] border p-6 ${
+                isDark
+                  ? 'border-slate-800 bg-[#0f172a] text-slate-100'
+                  : 'border-slate-200 bg-white text-[#0f172a]'
+              }`}
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2
+                    id="edit-modal-title"
+                    className={`text-lg font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-[#0f172a]'}`}
+                  >
+                    Update department and position
+                  </h2>
+                  <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {editingUser.name} ({editingUser.email})
+                  </p>
                 </div>
-              )}
-
-              <div>
-                <label htmlFor="edit-dept" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Department
-                </label>
-                <select
-                  id="edit-dept"
-                  value={editDeptCode}
-                  onChange={(e) => setEditDeptCode(e.target.value)}
-                  className="sdss-input"
-                >
-                  {departments.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="edit-position" className="block text-sm font-medium text-[#222222] mb-1.5">
-                  Position
-                </label>
-                <select
-                  id="edit-position"
-                  value={editPosition}
-                  onChange={(e) => setEditPosition(e.target.value as UserPosition)}
-                  className="sdss-input"
-                >
-                  <option value="OFFICER">Officer</option>
-                  <option value="HEAD">Department Head</option>
-                  {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="h-11 rounded-lg border border-[#dddddd] bg-white px-4 text-sm font-medium text-[#222222]"
+                  aria-label="Close edit dialog"
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer ${
+                    isDark
+                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-[#0f172a]'
+                  }`}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="h-11 rounded-lg bg-[#e00b41] px-5 text-sm font-medium text-white hover:bg-[#c10938] disabled:bg-[#f3a6b8]"
-                >
-                  {savingEdit ? 'Saving...' : 'Save changes'}
+                  <X size={15} weight="bold" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleEditSubmit} noValidate className="mt-5 space-y-4">
+                {editError && (
+                  <div
+                    role="alert"
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                      isDark
+                        ? 'border-red-500/40 bg-red-500/15 text-red-300'
+                        : 'border-red-200 bg-red-50 text-[#dc2626]'
+                    }`}
+                  >
+                    {editError}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="edit-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Department
+                  </label>
+                  <select
+                    id="edit-dept"
+                    value={editDeptCode}
+                    onChange={(e) => setEditDeptCode(e.target.value)}
+                    className={inputModalClass}
+                  >
+                    {departments.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="edit-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Position
+                  </label>
+                  <select
+                    id="edit-position"
+                    value={editPosition}
+                    onChange={(e) => setEditPosition(e.target.value as UserPosition)}
+                    className={inputModalClass}
+                  >
+                    <option value="OFFICER">Officer</option>
+                    <option value="HEAD">Department Head</option>
+                    {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingUser(null)}
+                    className={`${secondaryBtn} h-10 px-4 text-xs`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="sdss-btn-3d h-10 px-4 text-xs"
+                  >
+                    {savingEdit ? 'Saving...' : 'Save changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}
