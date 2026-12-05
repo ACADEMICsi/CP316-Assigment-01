@@ -81,7 +81,7 @@ export function AppShell({
         >
           {heading}
         </p>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {items.map((item) => {
             const Icon = item.icon;
             return (
@@ -90,7 +90,7 @@ export function AppShell({
                 to={item.to}
                 onClick={onNavigate}
                 className={({ isActive }) =>
-                  `group relative flex h-11 items-center gap-3 rounded-xl px-2.5 text-[13.5px] font-semibold transition-all duration-150 ${
+                  `group relative flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-[13px] font-semibold transition-all duration-150 ${
                     isActive
                       ? dark
                         ? 'border border-blue-500/35 bg-gradient-to-r from-[#2563eb]/25 via-[#4f46e5]/15 to-transparent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
@@ -110,7 +110,7 @@ export function AppShell({
                       />
                     )}
                     <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
                         isActive
                           ? 'bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_4px_12px_-2px_rgba(37,99,235,0.5)]'
                           : dark
@@ -118,7 +118,7 @@ export function AppShell({
                           : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/75 group-hover:text-[#0f172a]'
                       }`}
                     >
-                      <Icon size={15} weight={isActive ? 'bold' : 'regular'} aria-hidden="true" />
+                      <Icon size={14} weight={isActive ? 'bold' : 'regular'} aria-hidden="true" />
                     </span>
                     <span className="truncate">{item.label}</span>
                   </>
@@ -133,15 +133,15 @@ export function AppShell({
 
   return (
     <div
-      className={`relative min-h-[100dvh] lg:flex transition-colors duration-200 ${
+      className={`relative min-h-[100dvh] lg:flex lg:h-[100dvh] lg:overflow-hidden transition-colors duration-200 ${
         dark ? 'bg-[#090d16] text-slate-100' : 'bg-[#f8fafc] text-[#0f172a]'
       }`}
     >
       <ShellBackdropArtwork />
 
-      {/* Desktop Sidebar */}
+      {/* Desktop Fixed Sidebar (never scrolls; fits cleanly inside viewport) */}
       <aside
-        className={`relative z-20 hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:justify-between border-r px-4 py-5 backdrop-blur-xl transition-colors duration-200 ${
+        className={`relative z-20 hidden lg:flex lg:h-[100dvh] lg:w-[256px] lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-hidden border-r px-3.5 py-3.5 backdrop-blur-xl transition-colors duration-200 ${
           dark
             ? 'border-slate-800/90 bg-[#0c1220]/90'
             : 'border-slate-200/90 bg-white/88'
@@ -186,13 +186,13 @@ export function AppShell({
             </Link>
           </div>
 
-          <nav aria-label="Workspace" className="mt-7 space-y-6">
+          <nav aria-label="Workspace" className="mt-4 space-y-3.5">
             {renderNavGroup('Workspace', workspaceLinks)}
             {renderNavGroup('Administration', adminLinks)}
           </nav>
         </div>
 
-        <div className="mt-6 space-y-3">
+        <div className="mt-3 space-y-2">
           {/* Segmented Light / Dark Mode Switch */}
           <div
             role="group"
@@ -207,7 +207,7 @@ export function AppShell({
               type="button"
               onClick={() => setTheme('dark')}
               aria-pressed={theme === 'dark'}
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 theme === 'dark'
                   ? 'bg-gradient-to-b from-[#1e293b] to-[#0f172a] text-white shadow-xs ring-1 ring-slate-700'
                   : 'text-slate-500 hover:text-[#0f172a]'
@@ -220,7 +220,7 @@ export function AppShell({
               type="button"
               onClick={() => setTheme('light')}
               aria-pressed={theme === 'light'}
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 theme === 'light'
                   ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
                   : 'text-slate-400 hover:text-white'
@@ -233,18 +233,18 @@ export function AppShell({
 
           {/* Profile Bezel Card */}
           <div
-            className={`rounded-2xl border p-3.5 ${
+            className={`rounded-2xl border p-2.5 ${
               dark
                 ? 'border-slate-800/90 bg-gradient-to-b from-[#131d31]/95 to-[#0b111e]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                 : 'border-slate-200/90 bg-gradient-to-b from-white to-slate-50/90 shadow-[inset_0_1px_0_#ffffff,0_8px_20px_-10px_rgba(15,23,42,0.12)]'
             }`}
           >
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3b82f6] via-[#6366f1] to-[#ec4899] text-xs font-extrabold text-white shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3b82f6] via-[#6366f1] to-[#ec4899] text-[11px] font-extrabold text-white shadow-sm">
                 {initials}
               </div>
               <div className="min-w-0">
-                <p className={`truncate text-sm font-bold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
+                <p className={`truncate text-xs font-bold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
                   {user?.name}
                 </p>
                 <p className={`truncate text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -255,7 +255,7 @@ export function AppShell({
 
             {user && (
               <div
-                className={`mt-3 rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                className={`mt-2 truncate rounded-lg px-2 py-1 text-[11px] font-medium ${
                   dark
                     ? 'border border-slate-800 bg-[#090d16]/75 text-slate-300'
                     : 'border border-slate-200 bg-white text-slate-600'
@@ -270,18 +270,18 @@ export function AppShell({
               onClick={handleSignOut}
               className={
                 dark
-                  ? 'sdss-btn-3d-ink mt-3 h-9 w-full text-xs'
-                  : 'sdss-btn-3d-secondary mt-3 h-9 w-full text-xs'
+                  ? 'sdss-btn-3d-ink mt-2 h-8 w-full text-xs'
+                  : 'sdss-btn-3d-secondary mt-2 h-8 w-full text-xs'
               }
             >
-              <SignOut size={14} weight="bold" aria-hidden="true" />
+              <SignOut size={13} weight="bold" aria-hidden="true" />
               Sign out
             </button>
           </div>
         </div>
       </aside>
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:h-[100dvh] lg:overflow-y-auto">
         {/* Mobile Header */}
         <header
           className={`flex h-16 items-center justify-between border-b px-4 backdrop-blur-md lg:hidden ${
