@@ -2,38 +2,51 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  ArrowUpRight,
   FileText,
   House,
   List,
+  Moon,
   ShieldCheck,
   ShieldWarning,
   SignOut,
+  Sun,
   Users,
   X,
 } from '@phosphor-icons/react';
 import { canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
+import { useTheme } from '../theme/ThemeContext';
+import { ShellBackdropArtwork } from './AdminVisuals';
 
 interface AppShellProps {
   title: string;
   description: string;
-  theme?: 'light' | 'dark';
+  eyebrow?: string;
   actions?: ReactNode;
   children: ReactNode;
+}
+
+function getInitials(name?: string | null): string {
+  if (!name) return 'SD';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
 export function AppShell({
   title,
   description,
-  theme = 'light',
+  eyebrow,
   actions,
   children,
 }: AppShellProps) {
   const { user, logout } = useAuth();
+  const { theme, isDark, setTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
 
-  const dark = theme === 'dark';
+  const dark = isDark;
   const isAdmin = user?.role === 'ADMIN';
 
   async function handleSignOut() {
@@ -41,191 +54,354 @@ export function AppShell({
     navigate('/login', { replace: true });
   }
 
-  const navLinks = [
+  const workspaceLinks = [
     { to: '/dashboard', label: 'Overview', icon: House, visible: true },
     { to: '/documents', label: 'Documents', icon: FileText, visible: true },
-    { to: '/admin/users', label: 'People', icon: Users, visible: canManagePeople(user) },
+  ].filter((item) => item.visible);
+
+  const adminLinks = [
+    { to: '/admin/users', label: 'People Directory', icon: Users, visible: canManagePeople(user) },
     { to: '/admin/security', label: 'Quarantine Monitor', icon: ShieldWarning, visible: isAdmin },
   ].filter((item) => item.visible);
 
+  const initials = getInitials(user?.name);
+
+  function renderNavGroup(
+    heading: string,
+    items: typeof workspaceLinks,
+    onNavigate?: () => void
+  ) {
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-1.5">
+        <p
+          className={`px-3 text-[11px] font-bold tracking-[0.08em] uppercase ${
+            dark ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          {heading}
+        </p>
+        <div className="space-y-1">
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `group relative flex h-11 items-center gap-3 rounded-xl px-2.5 text-[13.5px] font-semibold transition-all duration-150 ${
+                    isActive
+                      ? dark
+                        ? 'border border-blue-500/35 bg-gradient-to-r from-[#2563eb]/25 via-[#4f46e5]/15 to-transparent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                        : 'border border-blue-200 bg-gradient-to-r from-blue-50 via-indigo-50/60 to-transparent text-[#0f172a] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]'
+                      : dark
+                      ? 'border border-transparent text-slate-300 hover:border-slate-800 hover:bg-slate-900/70 hover:text-white'
+                      : 'border border-transparent text-slate-600 hover:border-slate-200/80 hover:bg-slate-100/75 hover:text-[#0f172a]'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span
+                        className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-gradient-to-b from-[#3b82f6] to-[#ec4899]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        isActive
+                          ? 'bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_4px_12px_-2px_rgba(37,99,235,0.5)]'
+                          : dark
+                          ? 'bg-slate-800/85 text-slate-400 group-hover:bg-slate-800 group-hover:text-white'
+                          : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/75 group-hover:text-[#0f172a]'
+                      }`}
+                    >
+                      <Icon size={15} weight={isActive ? 'bold' : 'regular'} aria-hidden="true" />
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`min-h-[100dvh] lg:flex ${
-        dark ? 'bg-[#0b1220] text-slate-100' : 'bg-[#f8fafc] text-[#0f172a]'
+      className={`relative min-h-[100dvh] lg:flex transition-colors duration-200 ${
+        dark ? 'bg-[#090d16] text-slate-100' : 'bg-[#f8fafc] text-[#0f172a]'
       }`}
     >
-      {/* Desktop Sidebar (240px) */}
+      <ShellBackdropArtwork />
+
+      {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:justify-between border-r px-3.5 py-5 ${
+        className={`relative z-20 hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:justify-between border-r px-4 py-5 backdrop-blur-xl transition-colors duration-200 ${
           dark
-            ? 'border-[#243247] bg-[#111c2e]'
-            : 'border-[#e2e8f0] bg-white'
+            ? 'border-slate-800/90 bg-[#0c1220]/90'
+            : 'border-slate-200/90 bg-white/88'
         }`}
       >
         <div>
-          <Link
-            to="/"
-            className={`inline-flex items-center gap-2.5 px-2.5 py-1 no-underline ${
-              dark ? 'text-white' : 'text-[#0f172a]'
-            }`}
-          >
-            <span
-              className={`flex h-8 w-8 items-center justify-center rounded-lg text-white ${
-                dark ? 'bg-[#3b82f6]' : 'bg-[#0b1220]'
+          <div className="flex items-center justify-between gap-2 px-1">
+            <Link
+              to="/"
+              className={`group inline-flex items-center gap-2.5 no-underline ${
+                dark ? 'text-white' : 'text-[#0f172a]'
               }`}
             >
-              <ShieldCheck size={17} weight="regular" aria-hidden="true" />
-            </span>
-            <div>
-              <span className="block text-sm font-semibold tracking-tight leading-none">SDSS</span>
-              <span className={`block text-[11px] mt-0.5 ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>
-                {dark ? 'Security Console' : 'Document Vault'}
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/35 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#1d4ed8] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-4px_rgba(37,99,235,0.55)] transition-transform duration-150 group-hover:-translate-y-0.5">
+                <ShieldCheck size={18} weight="bold" aria-hidden="true" />
               </span>
-            </div>
-          </Link>
-
-          <nav aria-label="Workspace" className="mt-7 space-y-1">
-            {navLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
-                      isActive
-                        ? dark
-                          ? 'bg-[#3b82f6]/15 text-[#3b82f6]'
-                          : 'bg-[#eff6ff] text-[#0d44e8]'
-                        : dark
-                        ? 'text-slate-300 hover:bg-[#1e293b] hover:text-white'
-                        : 'text-[#64748b] hover:bg-[#f8fafc] hover:text-[#0f172a]'
-                    }`
-                  }
+              <div>
+                <span className="block text-sm font-extrabold tracking-tight leading-none">
+                  SDSS
+                </span>
+                <span
+                  className={`mt-1 flex items-center gap-1.5 text-[11px] font-semibold ${
+                    dark ? 'text-slate-400' : 'text-slate-500'
+                  }`}
                 >
-                  <Icon size={18} weight="regular" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
+                  <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-[#3b82f6] to-[#ec4899]" />
+                  {isAdmin || canManagePeople(user) ? 'Control Console' : 'Document Vault'}
+                </span>
+              </div>
+            </Link>
+
+            <Link
+              to="/"
+              title="Back to public landing page"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors ${
+                dark
+                  ? 'border-slate-800 bg-slate-900/80 text-slate-400 hover:border-slate-600 hover:text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-[#0f172a]'
+              }`}
+            >
+              <ArrowUpRight size={14} weight="bold" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <nav aria-label="Workspace" className="mt-7 space-y-6">
+            {renderNavGroup('Workspace', workspaceLinks)}
+            {renderNavGroup('Administration', adminLinks)}
           </nav>
         </div>
 
-        <div className={`border-t pt-4 px-2 ${dark ? 'border-[#243247]' : 'border-[#e2e8f0]'}`}>
-          <p className={`truncate text-sm font-semibold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
-            {user?.name}
-          </p>
-          <p className={`truncate text-xs ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>
-            {user?.email}
-          </p>
-          {user && (
-            <p className={`mt-1 text-[11px] font-medium ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>
-              {user.department || 'Unassigned'} - {formatPosition(user.position)}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className={`mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+        <div className="mt-6 space-y-3">
+          {/* Segmented Light / Dark Mode Switch */}
+          <div
+            role="group"
+            aria-label="Interface theme"
+            className={`grid grid-cols-2 gap-1 rounded-xl border p-1 ${
               dark
-                ? 'border-[#334155] bg-[#1e293b] text-slate-200 hover:bg-slate-800'
-                : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:bg-[#f8fafc]'
+                ? 'border-slate-800/90 bg-[#090d16]/80'
+                : 'border-slate-200 bg-slate-100/90'
             }`}
           >
-            <SignOut size={15} weight="regular" aria-hidden="true" />
-            Sign out
-          </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              aria-pressed={theme === 'dark'}
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                theme === 'dark'
+                  ? 'bg-gradient-to-b from-[#1e293b] to-[#0f172a] text-white shadow-xs ring-1 ring-slate-700'
+                  : 'text-slate-500 hover:text-[#0f172a]'
+              }`}
+            >
+              <Moon size={13} weight={theme === 'dark' ? 'bold' : 'regular'} aria-hidden="true" />
+              Dark
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              aria-pressed={theme === 'light'}
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                theme === 'light'
+                  ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sun size={13} weight={theme === 'light' ? 'bold' : 'regular'} aria-hidden="true" />
+              Light
+            </button>
+          </div>
+
+          {/* Profile Bezel Card */}
+          <div
+            className={`rounded-2xl border p-3.5 ${
+              dark
+                ? 'border-slate-800/90 bg-gradient-to-b from-[#131d31]/95 to-[#0b111e]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                : 'border-slate-200/90 bg-gradient-to-b from-white to-slate-50/90 shadow-[inset_0_1px_0_#ffffff,0_8px_20px_-10px_rgba(15,23,42,0.12)]'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3b82f6] via-[#6366f1] to-[#ec4899] text-xs font-extrabold text-white shadow-sm">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <p className={`truncate text-sm font-bold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
+                  {user?.name}
+                </p>
+                <p className={`truncate text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+
+            {user && (
+              <div
+                className={`mt-3 rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                  dark
+                    ? 'border border-slate-800 bg-[#090d16]/75 text-slate-300'
+                    : 'border border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                {user.department || 'Unassigned'} - {formatPosition(user.position)}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className={
+                dark
+                  ? 'sdss-btn-3d-ink mt-3 h-9 w-full text-xs'
+                  : 'sdss-btn-3d-secondary mt-3 h-9 w-full text-xs'
+              }
+            >
+              <SignOut size={14} weight="bold" aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Mobile Header (64px) */}
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        {/* Mobile Header */}
         <header
-          className={`flex h-16 items-center justify-between border-b px-4 lg:hidden ${
-            dark ? 'border-[#243247] bg-[#111c2e]' : 'border-[#e2e8f0] bg-white'
+          className={`flex h-16 items-center justify-between border-b px-4 backdrop-blur-md lg:hidden ${
+            dark
+              ? 'border-slate-800/90 bg-[#0c1220]/90'
+              : 'border-slate-200/90 bg-white/90'
           }`}
         >
-          <Link to="/" className={`inline-flex items-center gap-2 no-underline ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
-            <ShieldCheck size={20} weight="regular" className={dark ? 'text-[#3b82f6]' : 'text-[#0d44e8]'} />
-            <span className="text-sm font-semibold">SDSS</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setNavOpen((v) => !v)}
-            aria-label={navOpen ? 'Close menu' : 'Open menu'}
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border ${
-              dark ? 'border-[#334155] text-slate-200' : 'border-[#e2e8f0] text-[#0f172a]'
+          <Link
+            to="/"
+            className={`inline-flex items-center gap-2 no-underline ${
+              dark ? 'text-white' : 'text-[#0f172a]'
             }`}
           >
-            {navOpen ? <X size={18} /> : <List size={18} />}
-          </button>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white">
+              <ShieldCheck size={17} weight="bold" />
+            </span>
+            <span className="text-sm font-extrabold tracking-tight">SDSS</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${
+                dark
+                  ? 'border-slate-700 bg-slate-900 text-slate-200'
+                  : 'border-slate-200 bg-white text-[#0f172a]'
+              }`}
+            >
+              {dark ? <Sun size={17} weight="bold" /> : <Moon size={17} weight="bold" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNavOpen((v) => !v)}
+              aria-label={navOpen ? 'Close menu' : 'Open menu'}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${
+                dark
+                  ? 'border-slate-700 bg-slate-900 text-slate-200'
+                  : 'border-slate-200 bg-white text-[#0f172a]'
+              }`}
+            >
+              {navOpen ? <X size={18} /> : <List size={18} />}
+            </button>
+          </div>
         </header>
 
         {navOpen && (
           <div
-            className={`border-b px-4 py-4 lg:hidden ${
-              dark ? 'border-[#243247] bg-[#111c2e]' : 'border-[#e2e8f0] bg-white'
+            className={`border-b px-4 py-5 backdrop-blur-xl lg:hidden ${
+              dark ? 'border-slate-800 bg-[#0c1220]/95' : 'border-slate-200 bg-white/95'
             }`}
           >
-            <nav className="space-y-1">
-              {navLinks.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setNavOpen(false)}
-                    className={({ isActive }) =>
-                      `flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium ${
-                        isActive
-                          ? dark
-                            ? 'bg-[#3b82f6]/15 text-[#3b82f6]'
-                            : 'bg-[#eff6ff] text-[#0d44e8]'
-                          : dark
-                          ? 'text-slate-300'
-                          : 'text-[#64748b]'
-                      }`
-                    }
-                  >
-                    <Icon size={18} weight="regular" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                );
-              })}
+            <nav className="space-y-5">
+              {renderNavGroup('Workspace', workspaceLinks, () => setNavOpen(false))}
+              {renderNavGroup('Administration', adminLinks, () => setNavOpen(false))}
             </nav>
-            <div className={`mt-4 border-t pt-4 ${dark ? 'border-[#243247]' : 'border-[#e2e8f0]'}`}>
-              <p className="text-sm font-medium">{user?.name}</p>
-              <p className={`text-xs ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>{user?.email}</p>
+            <div className={`mt-5 border-t pt-4 ${dark ? 'border-slate-800' : 'border-slate-200'}`}>
+              <p className={`text-sm font-bold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
+                {user?.name}
+              </p>
+              <p className={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                {user?.email}
+              </p>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className={`mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border text-xs font-semibold ${
-                  dark ? 'border-[#334155] text-slate-200' : 'border-[#e2e8f0] text-[#0f172a]'
-                }`}
+                className={
+                  dark
+                    ? 'sdss-btn-3d-ink mt-3 h-10 w-full text-xs'
+                    : 'sdss-btn-3d-secondary mt-3 h-10 w-full text-xs'
+                }
               >
-                <SignOut size={15} weight="regular" />
+                <SignOut size={15} weight="bold" />
                 Sign out
               </button>
             </div>
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-8 lg:px-10">
           <div
-            className={`flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between ${
-              dark ? 'border-[#243247]' : 'border-[#e2e8f0]'
+            className={`sdss-launch flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between ${
+              dark ? 'border-slate-800/85' : 'border-slate-200/90'
             }`}
           >
             <div>
-              <h1 className={`text-2xl font-semibold tracking-tight ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
+              {eyebrow && (
+                <div className="mb-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold ${
+                      dark
+                        ? 'border-blue-500/35 bg-blue-500/12 text-[#93c5fd]'
+                        : 'border-blue-200 bg-blue-50 text-[#1d4ed8]'
+                    }`}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {eyebrow}
+                  </span>
+                </div>
+              )}
+              <h1
+                className={`text-[26px] font-extrabold tracking-[-0.025em] sm:text-[30px] ${
+                  dark ? 'text-white' : 'text-[#0f172a]'
+                }`}
+              >
                 {title}
               </h1>
-              <p className={`mt-1 text-sm ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>{description}</p>
+              <p
+                className={`mt-1.5 max-w-2xl text-sm leading-relaxed ${
+                  dark ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
+                {description}
+              </p>
             </div>
             {actions && <div className="shrink-0">{actions}</div>}
           </div>
 
-          <div className="mt-6">{children}</div>
+          <div className="mt-7">{children}</div>
         </main>
       </div>
     </div>

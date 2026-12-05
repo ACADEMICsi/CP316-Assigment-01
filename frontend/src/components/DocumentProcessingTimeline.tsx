@@ -276,7 +276,7 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
               ? 'border-blue-500/40 bg-blue-500/15 text-[#3b82f6]'
-              : 'border-blue-200 bg-blue-50 text-[#0d44e8]'
+              : 'border-blue-200 bg-blue-50 text-[#2563eb]'
           }`}
         >
           <SpinnerGap size={16} className="animate-spin" />
@@ -311,7 +311,7 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
-              ? 'border-slate-700 bg-[#111c2e] text-slate-400'
+              ? 'border-slate-700 bg-slate-900 text-slate-400'
               : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
           }`}
         >
@@ -323,7 +323,7 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
-              ? 'border-slate-700 bg-[#111c2e] text-slate-400'
+              ? 'border-slate-700 bg-slate-900 text-slate-400'
               : 'border-[#e2e8f0] bg-white text-[#64748b]'
           }`}
         >
@@ -393,8 +393,8 @@ export function DocumentProcessingTimeline({
                 <div
                   className={`min-w-0 flex-1 rounded-xl border p-3.5 ${
                     dark
-                      ? 'border-[#243247] bg-[#111c2e]/85'
-                      : 'border-[#e2e8f0] bg-[#f8fafc]'
+                      ? 'border-slate-800 bg-[#090d16]/75'
+                      : 'border-slate-200/90 bg-slate-50/90'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -416,7 +416,7 @@ export function DocumentProcessingTimeline({
                   </div>
 
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className={dark ? 'font-medium text-[#3b82f6]' : 'font-medium text-[#0d44e8]'}>
+                    <span className={dark ? 'font-medium text-[#60a5fa]' : 'font-medium text-[#2563eb]'}>
                       {stage.componentName}
                     </span>
                     <span className={`tabular-nums ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>
