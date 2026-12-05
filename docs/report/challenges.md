@@ -23,3 +23,11 @@ Running log of real technical/integration challenges encountered while integrati
   - Implemented explicit 8 KB chunked framing (`zINSTREAM\0` + 4-byte big-endian length + chunk + `0x00000000`) with strict connect (`3000 ms`) and read (`10000 ms`) timeouts in `ClamAvAdapter`.
   - Implemented fail-safe quarantine in `DocumentService`: if ClamAV is still starting or stopped (`IOException` / timeout -> `ScanOutcome.UNAVAILABLE`), the file stays isolated in `quarantine/` with status `PENDING_SCAN` and downloads remain blocked (`409 Conflict`) until a healthy ClamAV rescan returns `CLEAN`.
   - Restricted `tsconfig.app.json` and `tsconfig.node.json` `typeRoots` to `./node_modules/@types` so TypeScript builds in `frontend/` do not fail picking up external `@types/node` directories outside the project root.
+
+## Challenge 3: Text Extraction Fallback and OCR Temporary Files (Sprint 3)
+
+- **Components involved:** `TikaAdapter` (REST `PUT /tika`), `TesseractOcrAdapter` (multipart `POST /tesseract`), and Apache PDFBox.
+- **Failure behavior:** A clean file stays `ACCEPTED` if extraction is unavailable. The record reports `extraction_method = PENDING`; its owner can retry extraction from the document detail page after the services recover.
+- **PDF fallback:** Tika text shorter than 20 trimmed characters, or a Tika request failure, triggers page-by-page PDF rendering at 150 DPI and Tesseract OCR. PNG/JPG files go straight to OCR; DOCX/TXT use Tika.
+- **Timeouts and cleanup:** Tika uses a 3-second connection timeout and 15-second response timeout. Tesseract uses a 3-second connection timeout and 30-second response timeout per page. Source and rendered page temporary files are deleted in `finally` blocks.
+- **Verification limit:** The automated tests mock the extractor and scanner ports to verify routing, fallback, accepted status, pending status, retry, and search. Live ClamAV/Tika/Tesseract container runs and their screenshots still require the Docker services listed in `infra/docker-compose.yml`.

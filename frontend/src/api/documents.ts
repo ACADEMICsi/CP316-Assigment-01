@@ -75,6 +75,10 @@ export function rescanDocument(id: string): Promise<DocumentRecord> {
   });
 }
 
+export function retryExtractionDocument(id: string): Promise<DocumentRecord> {
+  return apiRequest<DocumentRecord>(`/api/v1/documents/${id}/extract`, { method: 'POST' });
+}
+
 function sendUploadXhr(
   file: File,
   token: string | null,

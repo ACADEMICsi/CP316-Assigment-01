@@ -81,6 +81,7 @@ export function DocumentsPage() {
           q &&
           !d.originalFileName.toLowerCase().includes(q) &&
           !d.referenceCode.toLowerCase().includes(q) &&
+          !(d.extractedText ?? '').toLowerCase().includes(q) &&
           !d.ownerName.toLowerCase().includes(q)
         ) {
           return false;

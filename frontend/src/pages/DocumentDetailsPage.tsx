@@ -14,6 +14,7 @@ import {
   formatBytes,
   formatDateTime,
   getDocument,
+  retryExtractionDocument,
   rescanDocument,
   type DocumentRecord,
 } from '../api/documents';
@@ -32,6 +33,7 @@ export function DocumentDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rescanning, setRescanning] = useState(false);
+  const [extracting, setExtracting] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -80,6 +82,19 @@ export function DocumentDetailsPage() {
     }
   }
 
+  async function handleRetryExtraction() {
+    if (!doc) return;
+    setExtracting(true);
+    try {
+      setDoc(await retryExtractionDocument(doc.id));
+      setError(null);
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : 'Text extraction retry failed');
+    } finally {
+      setExtracting(false);
+    }
+  }
+
   const cardClass = isDark ? 'sdss-admin-card' : 'sdss-glass-card';
   const bezelClass = isDark ? 'sdss-admin-bezel' : 'sdss-glass-bezel';
   const secondaryBtn = isDark ? 'sdss-btn-3d-ink' : 'sdss-btn-3d-secondary';
@@ -104,6 +119,17 @@ export function DocumentDetailsPage() {
             >
               <ArrowsClockwise size={14} weight="bold" className={rescanning ? 'animate-spin' : ''} />
               Retry ClamAV scan
+            </button>
+          )}
+          {doc?.status === 'ACCEPTED' && doc.extractionMethod === 'PENDING' && (
+            <button
+              type="button"
+              disabled={extracting}
+              onClick={handleRetryExtraction}
+              className={`${secondaryBtn} h-10 px-3.5 text-xs`}
+            >
+              <ArrowsClockwise size={14} className={extracting ? 'animate-spin' : ''} />
+              {extracting ? 'Retrying extraction...' : 'Retry text extraction'}
             </button>
           )}
           {doc && (
@@ -169,6 +195,7 @@ export function DocumentDetailsPage() {
                 <dl className="mt-4 space-y-2.5 text-xs">
                   <MetaRow label="Reference" value={doc.referenceCode} mono isDark={isDark} />
                   <MetaRow label="Status" value={doc.status} isDark={isDark} />
+                  <MetaRow label="Text extraction" value={doc.extractionMethod ?? 'PENDING'} isDark={isDark} />
                   <MetaRow label="Format" value={doc.fileExtension} isDark={isDark} />
                   <MetaRow label="MIME type" value={doc.mimeType} isDark={isDark} />
                   <MetaRow label="Size" value={formatBytes(doc.sizeBytes)} isDark={isDark} />
@@ -218,7 +245,9 @@ export function DocumentDetailsPage() {
                   <p className={`mt-2 text-xs leading-5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     {doc.status === 'REJECTED'
                       ? 'Text extraction was skipped because the file failed malware scanning.'
-                      : 'Apache Tika text extraction and Tesseract OCR activate in the next sprint.'}
+                      : doc.extractionMethod === 'PENDING'
+                        ? 'The file passed its security scan. Text extraction is temporarily unavailable and can be retried when the service is back.'
+                        : 'No text was found in this document.'}
                   </p>
                 )}
               </div>

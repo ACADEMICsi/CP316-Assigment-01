@@ -3,6 +3,8 @@ package com.sdss.document;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sdss.document.port.ScanResult;
+import com.sdss.document.port.OcrExtractor;
+import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
 import com.sdss.user.AuthRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,6 +59,12 @@ class DocumentQuarantineIntegrationTest {
 
     @MockitoBean
     private VirusScanner virusScanner;
+
+    @MockitoBean
+    private TextExtractor textExtractor;
+
+    @MockitoBean
+    private OcrExtractor ocrExtractor;
 
     private String adminToken;
     private String staffToken;
@@ -93,6 +103,92 @@ class DocumentQuarantineIntegrationTest {
                         .header("Authorization", "Bearer " + staffToken))
                 .andExpect(status().isOk())
                 .andExpect(content().string("Construction tender scope summary"));
+    }
+
+    @Test
+    void docxUsesTikaAndExtractedTextCanBeSearched() throws Exception {
+        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(textExtractor.extract(any(), eq("application/vnd.openxmlformats-officedocument.wordprocessingml.document")))
+                .thenReturn("Supplier agreement reference NORTH-418");
+        MockMultipartFile file = new MockMultipartFile("file", "agreement.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx-bytes".getBytes(StandardCharsets.UTF_8));
+
+        MvcResult result = mockMvc.perform(multipart("/api/v1/documents").file(file)
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
+                .andExpect(jsonPath("$.extractedText").value("Supplier agreement reference NORTH-418"))
+                .andReturn();
+        UUID id = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(get("/api/v1/documents").param("q", "north-418")
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id.toString()));
+    }
+
+    @Test
+    void imageUsesTesseractOcr() throws Exception {
+        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(ocrExtractor.extractText(any(), eq("image/png"))).thenReturn("Scanned invoice INV-2087");
+        MockMultipartFile file = new MockMultipartFile("file", "invoice.png", "image/png", new byte[]{1, 2, 3});
+
+        mockMvc.perform(multipart("/api/v1/documents").file(file)
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
+                .andExpect(jsonPath("$.extractedText").value("Scanned invoice INV-2087"));
+    }
+
+    @Test
+    void shortPdfTextFallsBackFromTikaToOcr() throws Exception {
+        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(textExtractor.extract(any(), eq("application/pdf"))).thenReturn("Short text");
+        Mockito.when(ocrExtractor.extractText(any(), eq("application/pdf"))).thenReturn("Scanned invoice INV-9912 with page text");
+        MockMultipartFile file = new MockMultipartFile("file", "scan.pdf", "application/pdf", "%PDF-sample".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/v1/documents").file(file)
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
+                .andExpect(jsonPath("$.extractedText").value("Scanned invoice INV-9912 with page text"));
+    }
+
+    @Test
+    void tikaFailureKeepsCleanUploadAcceptedAndMarksExtractionPending() throws Exception {
+        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(textExtractor.extract(any(), anyString())).thenThrow(new IllegalStateException("Tika unavailable"));
+        MockMultipartFile file = new MockMultipartFile("file", "agreement.txt", "text/plain", "record text".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/v1/documents").file(file)
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.extractionMethod").value("PENDING"));
+    }
+
+    @Test
+    void pendingExtractionCanBeRetriedByTheDocumentOwner() throws Exception {
+        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(textExtractor.extract(any(), eq("text/plain")))
+                .thenThrow(new IllegalStateException("Tika unavailable"))
+                .thenReturn("The Tika service is back and this record is searchable");
+        MockMultipartFile file = new MockMultipartFile("file", "retry.txt", "text/plain", "record text".getBytes(StandardCharsets.UTF_8));
+
+        MvcResult upload = mockMvc.perform(multipart("/api/v1/documents").file(file)
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.extractionMethod").value("PENDING"))
+                .andReturn();
+        UUID id = UUID.fromString(objectMapper.readTree(upload.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/documents/" + id + "/extract")
+                        .header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
+                .andExpect(jsonPath("$.extractedText").value("The Tika service is back and this record is searchable"));
     }
 
     @Test

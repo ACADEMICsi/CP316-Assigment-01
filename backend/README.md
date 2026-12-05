@@ -5,8 +5,8 @@ Java 21, Spring Boot 3.4.5, Maven (`pom.xml`), Flyway, and `application.properti
 ## Package Layout (`com.sdss`)
 - `common/` — Security (`SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `JwtPrincipal`), `GlobalExceptionHandler`, `OpenApiConfig`, `HealthController`
 - `user/` — Company-created onboarding, departments & positions, `AccountToken`, `RefreshToken`, `AuthController`, `UserController`, `AdminBootstrapRunner`
-- `document/` — Sprint 2 upload validation, quarantine lifecycle, `VirusScanner` & `FileStorage` ports, `DocumentService`, `DocumentController`
-- `integration/` — `clamav/ClamAvAdapter` (TCP `3310` `zINSTREAM\0`), `storage/LocalFileStorageAdapter` (`quarantine/` -> `uploads/`), `resend/ResendEmailAdapter`
+- `document/` — upload validation, quarantine lifecycle, `VirusScanner`, `FileStorage`, `TextExtractor`, and `OcrExtractor` ports, `DocumentService`, `DocumentController`
+- `integration/` — `clamav/ClamAvAdapter` (TCP `3310` `zINSTREAM\0`), `storage/LocalFileStorageAdapter` (`quarantine/` -> `uploads/`), `tika/TikaAdapter` (`PUT :9998/tika`), `tesseract/TesseractOcrAdapter` (`POST :8884/tesseract`, PDF page rendering), `resend/ResendEmailAdapter`
 - `audit/` — Immutable `AuditLog` persistence via `AuditService`
 
 ## Flyway Migrations (`src/main/resources/db/migration/`)
@@ -20,4 +20,4 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
 cd backend
 mvn.cmd test -B
 ```
-Includes `AuthIntegrationTest`, `DocumentQuarantineIntegrationTest` (covering clean uploads, `T2` EICAR malware rejection, `T3` ClamAV offline quarantine hold & Admin rescan, `400` invalid type, `413` >10 MB, and ownership isolation), `ClamAvAdapterTest`, `HealthControllerTest`, and `ResendEmailAdapterTest`.
+Includes `AuthIntegrationTest`, `DocumentQuarantineIntegrationTest` (clean uploads, `T2` rejection, `T3` quarantine hold/rescan, 400/413 validation, ownership isolation, Tika text search, image OCR, PDF OCR fallback, extraction outage and retry), `ClamAvAdapterTest`, `HealthControllerTest`, and `ResendEmailAdapterTest`.

@@ -4,8 +4,10 @@ import com.sdss.audit.AuditService;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.JwtPrincipal;
 import com.sdss.document.port.FileStorage;
+import com.sdss.document.port.OcrExtractor;
 import com.sdss.document.port.ScanOutcome;
 import com.sdss.document.port.ScanResult;
+import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
 import com.sdss.user.User;
 import com.sdss.user.UserRepository;
@@ -33,6 +35,8 @@ public class DocumentService {
     private final DocumentValidationService validationService;
     private final FileStorage fileStorage;
     private final VirusScanner virusScanner;
+    private final TextExtractor textExtractor;
+    private final OcrExtractor ocrExtractor;
     private final AuditService auditService;
 
     public DocumentService(
@@ -41,6 +45,8 @@ public class DocumentService {
             DocumentValidationService validationService,
             FileStorage fileStorage,
             VirusScanner virusScanner,
+            TextExtractor textExtractor,
+            OcrExtractor ocrExtractor,
             AuditService auditService
     ) {
         this.documentRepository = documentRepository;
@@ -48,6 +54,8 @@ public class DocumentService {
         this.validationService = validationService;
         this.fileStorage = fileStorage;
         this.virusScanner = virusScanner;
+        this.textExtractor = textExtractor;
+        this.ocrExtractor = ocrExtractor;
         this.auditService = auditService;
     }
 
@@ -141,6 +149,22 @@ public class DocumentService {
     }
 
     @Transactional
+    public DocumentDtos.DocumentResponse retryExtraction(UUID id, JwtPrincipal actor) {
+        Document doc = findAndAuthorize(id, actor);
+        if (doc.getStatus() != DocumentStatus.ACCEPTED || doc.getStoredPath() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only accepted documents can be reprocessed");
+        }
+        extractAcceptedDocument(doc);
+        doc = documentRepository.save(doc);
+        User owner = userRepository.findById(doc.getOwnerUserId()).orElse(null);
+        return DocumentDtos.DocumentResponse.from(
+                doc,
+                owner != null ? owner.getName() : "Unknown User",
+                owner != null ? owner.getDepartment() : null
+        );
+    }
+
+    @Transactional
     public DocumentDtos.DocumentDownloadPayload downloadDocument(UUID id, JwtPrincipal actor) {
         Document doc = findAndAuthorize(id, actor);
 
@@ -195,6 +219,7 @@ public class DocumentService {
             doc.setScanStatus(ScanStatus.CLEAN);
             doc.setScanDetails(scanResult.message());
             doc.setExtractionMethod(ExtractionMethod.PENDING);
+            extractAcceptedDocument(doc);
             auditService.record(
                     actorEmail,
                     isRescan ? "DOCUMENT_RESCAN_ACCEPTED" : "DOCUMENT_ACCEPTED",
@@ -224,6 +249,38 @@ public class DocumentService {
                     doc.getId(),
                     scanResult.message()
             );
+        }
+    }
+
+    private void extractAcceptedDocument(Document doc) {
+        try (InputStream content = fileStorage.openStream(doc.getStoredPath())) {
+            String mimeType = doc.getMimeType();
+            String text;
+            ExtractionMethod method;
+            if ("image/png".equalsIgnoreCase(mimeType) || "image/jpeg".equalsIgnoreCase(mimeType)) {
+                text = ocrExtractor.extractText(content, mimeType);
+                method = ExtractionMethod.TESSERACT_OCR;
+            } else if ("application/pdf".equalsIgnoreCase(mimeType)) {
+                try (InputStream tikaContent = fileStorage.openStream(doc.getStoredPath())) {
+                    text = textExtractor.extract(tikaContent, mimeType);
+                } catch (RuntimeException | IOException tikaFailure) {
+                    text = null;
+                }
+                if (text == null || text.trim().length() < 20) {
+                    text = ocrExtractor.extractText(content, mimeType);
+                    method = ExtractionMethod.TESSERACT_OCR;
+                } else {
+                    method = ExtractionMethod.TIKA;
+                }
+            } else {
+                text = textExtractor.extract(content, mimeType);
+                method = ExtractionMethod.TIKA;
+            }
+            doc.setExtractedText(text == null ? "" : text.trim());
+            doc.setExtractionMethod(method);
+        } catch (RuntimeException | IOException extractionFailure) {
+            doc.setExtractedText(null);
+            doc.setExtractionMethod(ExtractionMethod.PENDING);
         }
     }
 

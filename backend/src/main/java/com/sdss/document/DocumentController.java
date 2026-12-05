@@ -91,4 +91,13 @@ public class DocumentController {
     ) {
         return documentService.rescanDocument(id, actor);
     }
+
+    @PostMapping("/{id}/extract")
+    @Operation(summary = "Retry text extraction for an accepted document")
+    public DocumentDtos.DocumentResponse retryExtraction(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal JwtPrincipal actor
+    ) {
+        return documentService.retryExtraction(id, actor);
+    }
 }
