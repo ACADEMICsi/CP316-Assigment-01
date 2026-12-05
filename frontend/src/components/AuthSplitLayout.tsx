@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck } from '@phosphor-icons/react';
+import { ArrowLeft, CheckCircle, ShieldCheck } from '@phosphor-icons/react';
 
 interface AuthSplitLayoutProps {
   title: string;
@@ -9,6 +9,12 @@ interface AuthSplitLayoutProps {
   panelTitle?: string;
   panelSummary?: string;
 }
+
+const SECURITY_GUARANTEES = [
+  '15-minute in-memory access token paired with HttpOnly SameSite=Strict refresh cookie',
+  'Quarantine staging with ClamAV TCP INSTREAM verification before acceptance',
+  'Department and position access control enforced at every endpoint',
+];
 
 export function AuthSplitLayout({
   title,
@@ -19,51 +25,104 @@ export function AuthSplitLayout({
 }: AuthSplitLayoutProps) {
   return (
     <div className="min-h-[100dvh] bg-white lg:grid lg:grid-cols-2">
-      <div className="flex flex-col justify-between px-6 py-8 sm:px-10 lg:px-16">
-        <header className="flex items-center justify-between">
+      {/* Picture & Editorial Security Panel on the LEFT on desktop */}
+      <aside className="relative hidden lg:order-1 lg:flex flex-col justify-between overflow-hidden border-r border-[#26344b] bg-[#090d16] p-12 text-white">
+        {/* Artistic gradient aura behind panel */}
+        <div
+          className="pointer-events-none absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full opacity-40 blur-3xl"
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(59, 130, 246, 0.55), rgba(236, 72, 153, 0.22) 60%, transparent 80%)',
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 -right-24 h-[380px] w-[380px] rounded-full opacity-35 blur-3xl"
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(99, 102, 241, 0.45), rgba(59, 130, 246, 0.2) 65%, transparent 85%)',
+          }}
+        />
+
+        <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-slate-300">
+          <ShieldCheck size={16} className="text-[#60a5fa]" aria-hidden="true" />
+          <span>Zero-Trust Document Perimeter</span>
+        </div>
+
+        {/* CleanShot-bordered photo showcase */}
+        <div className="sdss-launch relative z-10 my-6" style={{ animationDelay: '100ms' }}>
+          <div className="sdss-media-frame-dark">
+            <div className="overflow-hidden rounded-[14px] border border-slate-700/60">
+              <img
+                src="/images/auth-panel.jpg"
+                alt="Bright architectural workspace with neatly stacked archival document folders"
+                className="aspect-[16/10] w-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="sdss-launch relative z-10 rounded-2xl border border-[#26344b] bg-[#0f172a]/90 p-6 shadow-2xl"
+          style={{ animationDelay: '200ms' }}
+        >
+          <h2 className="text-lg font-bold leading-snug text-white">{panelTitle}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">{panelSummary}</p>
+
+          <ul className="mt-4 space-y-2 border-t border-[#26344b] pt-4 text-xs text-slate-300">
+            {SECURITY_GUARANTEES.map((line) => (
+              <li key={line} className="flex items-start gap-2">
+                <CheckCircle size={15} className="mt-0.5 shrink-0 text-[#4ade80]" aria-hidden="true" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+
+      {/* Login / Auth Form on the RIGHT on desktop */}
+      <div className="relative flex flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:order-2 lg:px-16">
+        <div
+          className="pointer-events-none absolute -right-28 -top-28 h-[340px] w-[340px] rounded-full opacity-25 blur-3xl"
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(59, 130, 246, 0.35), rgba(236, 72, 153, 0.18) 60%, transparent 80%)',
+          }}
+        />
+
+        <header className="relative z-10 flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 text-[#222222] no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#222222] rounded-md"
+            className="inline-flex items-center gap-2.5 text-[#0f172a] no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
           >
-            <ShieldCheck size={24} weight="regular" className="text-[#e00b41]" aria-hidden="true" />
-            <span className="text-base font-semibold tracking-tight">SDSS</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-[#1e293b] to-[#090d16] text-white shadow-sm">
+              <ShieldCheck size={18} weight="regular" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-bold tracking-tight">SDSS</span>
           </Link>
           <Link
             to="/"
-            className="text-sm font-medium text-[#6a6a6a] hover:text-[#222222] transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#222222] rounded"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#64748b] hover:text-[#0f172a] transition-colors"
           >
-            Back to overview
+            <ArrowLeft size={14} weight="regular" aria-hidden="true" />
+            <span>Back to overview</span>
           </Link>
         </header>
 
-        <main className="mx-auto w-full max-w-[420px] py-12">
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-[#222222]">
+        <main className="sdss-launch relative z-10 mx-auto w-full max-w-[400px] py-10" style={{ animationDelay: '80ms' }}>
+          <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.025em] text-[#0f172a]">
             {title}
           </h1>
-          <p className="mt-2 text-base leading-relaxed text-[#6a6a6a]">{subtitle}</p>
-          <div className="mt-8">{children}</div>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">{subtitle}</p>
+          <div className="mt-7">{children}</div>
         </main>
 
-        <footer className="text-xs text-[#6a6a6a]">
-          Secure Document Submission System
+        <footer className="relative z-10 text-xs text-[#64748b]">
+          SDSS - Secure Document Submission System
         </footer>
       </div>
-
-      <aside className="relative hidden lg:flex flex-col justify-end overflow-hidden bg-[#f7f7f7] p-12 border-l border-[#ebebeb]">
-        <img
-          src="/images/auth-panel.jpg"
-          alt="Bright architectural workspace with neatly stacked archival document folders"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-[#222222]/80 via-[#222222]/20 to-transparent"
-          aria-hidden="true"
-        />
-        <div className="relative z-10 max-w-md rounded-[14px] bg-white/95 p-6 text-[#222222] sdss-card-shadow">
-          <h2 className="text-lg font-semibold leading-snug">{panelTitle}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#3f3f3f]">{panelSummary}</p>
-        </div>
-      </aside>
     </div>
   );
 }

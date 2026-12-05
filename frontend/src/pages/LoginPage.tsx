@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeSlash } from '@phosphor-icons/react';
+import { Eye, EyeSlash, WarningCircle } from '@phosphor-icons/react';
 import { canManagePeople } from '../api/auth';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -51,23 +51,24 @@ export function LoginPage() {
 
   return (
     <AuthSplitLayout
-      title="Log in"
-      subtitle="Sign in with your company-issued SDSS account."
+      title="Welcome back"
+      subtitle="Sign in with your company-issued account credentials."
       panelTitle="Central document library for your company"
-      panelSummary="Access is granted by department and position. Every file is stored in SeaweedFS quarantine, scanned with ClamAV, and indexed with Apache Tika and Tesseract OCR."
+      panelSummary="Your department determines which company records are available to you. Files are checked before they become part of the shared library."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {error && (
           <div
             role="alert"
-            className="rounded-lg border border-[#c13515]/30 bg-[#fff5f5] px-4 py-3 text-sm text-[#c13515]"
+            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#dc2626]"
           >
-            {error}
+            <WarningCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
         <div>
-          <label htmlFor="login-email" className="block text-sm font-medium text-[#222222] mb-1.5">
+          <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
             Work email
           </label>
           <input
@@ -83,7 +84,7 @@ export function LoginPage() {
             placeholder="name@company.com"
           />
           {fieldErrors.email && (
-            <p id="login-email-error" className="mt-1.5 text-sm text-[#c13515]">
+            <p id="login-email-error" className="mt-1.5 text-xs text-[#dc2626]">
               {fieldErrors.email}
             </p>
           )}
@@ -91,12 +92,12 @@ export function LoginPage() {
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor="login-password" className="block text-sm font-medium text-[#222222]">
+            <label htmlFor="login-password" className="block text-xs font-semibold text-[#0f172a]">
               Password
             </label>
             <Link
               to="/forgot-password"
-              className="text-xs font-medium text-[#6a6a6a] underline underline-offset-2 hover:text-[#222222]"
+              className="text-xs font-medium text-[#2563eb] hover:text-[#1d4ed8] hover:underline"
             >
               Forgot password?
             </Link>
@@ -111,19 +112,19 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-              className="sdss-input pr-12"
+              className="sdss-input pr-11"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md text-[#6a6a6a] hover:text-[#222222] focus-visible:outline-2 focus-visible:outline-[#222222]"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md text-[#64748b] hover:text-[#0f172a]"
             >
               {showPassword ? <EyeSlash size={18} weight="regular" /> : <Eye size={18} weight="regular" />}
             </button>
           </div>
           {fieldErrors.password && (
-            <p id="login-password-error" className="mt-1.5 text-sm text-[#c13515]">
+            <p id="login-password-error" className="mt-1.5 text-xs text-[#dc2626]">
               {fieldErrors.password}
             </p>
           )}
@@ -132,13 +133,20 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#e00b41] px-6 text-base font-medium text-white hover:bg-[#c10938] disabled:cursor-not-allowed disabled:bg-[#f3a6b8] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#222222]"
+          className="sdss-btn-3d h-11 w-full px-5 text-sm"
         >
           {submitting ? 'Signing in...' : 'Log in'}
         </button>
 
-        <div className="border-t border-[#ebebeb] pt-5 text-sm text-[#6a6a6a]">
-          <p>New employee? Ask HR or your system administrator for a one-time account setup link.</p>
+        <div className="border-t border-[#e2e8f0] pt-5 text-xs leading-relaxed text-[#64748b]">
+          <p>
+            New employee? Ask HR or your system administrator for a single-use account setup link,
+            or{' '}
+            <Link to="/set-password" className="font-medium text-[#0f172a] underline underline-offset-2">
+              enter an existing setup token
+            </Link>
+            .
+          </p>
         </div>
       </form>
     </AuthSplitLayout>

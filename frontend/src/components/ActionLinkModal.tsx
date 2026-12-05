@@ -34,26 +34,24 @@ export function ActionLinkModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="action-link-title"
     >
-      <div className="w-full max-w-lg rounded-[14px] bg-white p-6 sdss-card-shadow">
+      <div className="w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 text-[#0f172a] shadow-xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="action-link-title" className="text-lg font-semibold text-[#222222]">
+            <h2 id="action-link-title" className="text-lg font-semibold">
               {title}
             </h2>
-            <p className="mt-1 text-sm text-[#6a6a6a]">
-              For {recipientEmail}
-            </p>
+            <p className="mt-1 text-sm text-[#64748b]">For {recipientEmail}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f2f2f2] text-[#222222] hover:bg-[#ebebeb]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9]"
           >
             <X size={16} weight="regular" />
           </button>
@@ -62,8 +60,8 @@ export function ActionLinkModal({
         <div
           className={`mt-4 flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${
             emailSent
-              ? 'border-[#a7f3d0] bg-[#ecfdf5] text-[#166534]'
-              : 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
+              ? 'border-emerald-200 bg-emerald-50 text-[#166534]'
+              : 'border-amber-200 bg-amber-50 text-[#92400e]'
           }`}
         >
           {emailSent ? (
@@ -79,7 +77,7 @@ export function ActionLinkModal({
         </div>
 
         <div className="mt-5">
-          <label htmlFor="generated-action-url" className="block text-xs font-medium text-[#6a6a6a] mb-1.5">
+          <label htmlFor="generated-action-url" className="mb-1.5 block text-xs font-medium text-[#64748b]">
             One-time link (expires {new Date(expiresAt).toLocaleString()})
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -94,13 +92,13 @@ export function ActionLinkModal({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#e00b41] px-5 text-sm font-medium text-white hover:bg-[#c10938] transition-colors"
+              className="sdss-btn-3d h-11 shrink-0 px-4 text-sm"
             >
               {copied ? <Check size={16} weight="regular" /> : <Copy size={16} weight="regular" />}
               {copied ? 'Copied' : 'Copy link'}
             </button>
           </div>
-          <p className="mt-3 text-xs text-[#6a6a6a]">
+          <p className="mt-3 text-xs text-[#64748b]">
             This link is shown only once and expires after 24 hours.
           </p>
         </div>
@@ -109,7 +107,7 @@ export function ActionLinkModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 items-center justify-center rounded-lg border border-[#222222] bg-white px-5 text-sm font-medium text-[#222222] hover:bg-[#f7f7f7]"
+            className="sdss-btn-3d-secondary h-10 px-5 text-sm"
           >
             Done
           </button>
