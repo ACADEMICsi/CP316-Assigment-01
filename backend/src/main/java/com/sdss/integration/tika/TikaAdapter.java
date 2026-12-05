@@ -33,6 +33,7 @@ public class TikaAdapter implements TextExtractor {
             return client.put()
                     .uri("/tika")
                     .contentType(MediaType.parseMediaType(mimeType))
+                    .accept(MediaType.TEXT_PLAIN)
                     .body(bytes)
                     .retrieve()
                     .body(String.class);

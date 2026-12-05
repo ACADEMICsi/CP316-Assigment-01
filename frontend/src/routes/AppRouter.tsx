@@ -1,25 +1,33 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { canManagePeople } from '../api/auth';
+import { canManageAccess, canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
+import { AccessControlPage } from '../pages/AccessControlPage';
 import { AdminSecurityPage } from '../pages/AdminSecurityPage';
 import { AdminUsersPage } from '../pages/AdminUsersPage';
 import { DashboardPage } from '../pages/DashboardPage';
+import { DeveloperApplyPage } from '../pages/DeveloperApplyPage';
+import { DeveloperPortalPage } from '../pages/DeveloperPortalPage';
 import { DocumentDetailsPage } from '../pages/DocumentDetailsPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
 import { SetPasswordPage } from '../pages/SetPasswordPage';
+import { SystemsPage } from '../pages/SystemsPage';
 
 function RequireAuth({
   children,
   peopleManagerOnly = false,
+  accessManagerOnly = false,
   adminOnly = false,
+  developerOnly = false,
 }: {
   children: ReactNode;
   peopleManagerOnly?: boolean;
+  accessManagerOnly?: boolean;
   adminOnly?: boolean;
+  developerOnly?: boolean;
 }) {
   const { user, initializing } = useAuth();
 
@@ -35,11 +43,27 @@ function RequireAuth({
     return <Navigate to="/login" replace />;
   }
 
+  if (developerOnly) {
+    if (user.role !== 'DEVELOPER') {
+      return <Navigate to="/dashboard" replace />;
+    }
+    return <>{children}</>;
+  }
+
+  // External developers are strictly isolated inside /developer-portal
+  if (user.role === 'DEVELOPER') {
+    return <Navigate to="/developer-portal" replace />;
+  }
+
   if (adminOnly && user.role !== 'ADMIN') {
     return <Navigate to="/dashboard" replace />;
   }
 
   if (peopleManagerOnly && !canManagePeople(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (accessManagerOnly && !canManageAccess(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -54,6 +78,15 @@ export function AppRouter() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/set-password" element={<SetPasswordPage />} />
+        <Route path="/developers" element={<DeveloperApplyPage />} />
+        <Route
+          path="/developer-portal"
+          element={
+            <RequireAuth developerOnly>
+              <DeveloperPortalPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/dashboard"
           element={
@@ -75,6 +108,22 @@ export function AppRouter() {
           element={
             <RequireAuth>
               <DocumentDetailsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/access"
+          element={
+            <RequireAuth accessManagerOnly>
+              <AccessControlPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/systems"
+          element={
+            <RequireAuth accessManagerOnly>
+              <SystemsPage />
             </RequireAuth>
           }
         />

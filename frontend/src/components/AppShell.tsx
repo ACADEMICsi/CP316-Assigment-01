@@ -5,8 +5,10 @@ import {
   ArrowUpRight,
   FileText,
   House,
+  Key,
   List,
   Moon,
+  PlugsConnected,
   ShieldCheck,
   ShieldWarning,
   SignOut,
@@ -14,7 +16,7 @@ import {
   Users,
   X,
 } from '@phosphor-icons/react';
-import { canManagePeople, formatPosition } from '../api/auth';
+import { canManageAccess, canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { ShellBackdropArtwork } from './AdminVisuals';
@@ -61,6 +63,8 @@ export function AppShell({
 
   const adminLinks = [
     { to: '/admin/users', label: 'People Directory', icon: Users, visible: canManagePeople(user) },
+    { to: '/access', label: 'Access & Grants', icon: Key, visible: canManageAccess(user) },
+    { to: '/systems', label: 'Systems & API Keys', icon: PlugsConnected, visible: canManageAccess(user) },
     { to: '/admin/security', label: 'Quarantine Monitor', icon: ShieldWarning, visible: isAdmin },
   ].filter((item) => item.visible);
 

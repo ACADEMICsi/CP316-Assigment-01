@@ -47,6 +47,9 @@ public class User {
     @Column(name = "request_reason", columnDefinition = "TEXT")
     private String requestReason;
 
+    @Column(name = "organization_name", length = 150)
+    private String organizationName;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -143,6 +146,14 @@ public class User {
 
     public String getRequestReason() {
         return requestReason;
+    }
+
+    public String getOrganizationName() {
+        return organizationName;
+    }
+
+    public void setOrganizationName(String organizationName) {
+        this.organizationName = organizationName;
     }
 
     public Instant getCreatedAt() {

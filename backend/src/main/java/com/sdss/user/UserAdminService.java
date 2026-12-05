@@ -63,7 +63,7 @@ public class UserAdminService {
                 .stream()
                 .collect(Collectors.toMap(Department::getId, Department::getCode));
 
-        return userRepository.findAllByOrderByCreatedAtDesc()
+        return userRepository.findByRoleNotOrderByCreatedAtDesc(UserRole.DEVELOPER)
                 .stream()
                 .map(u -> AuthDtos.UserSummary.from(u, u.getDepartmentId() != null ? deptCodes.get(u.getDepartmentId()) : null))
                 .toList();
@@ -307,6 +307,7 @@ public class UserAdminService {
             case HEAD -> "Department Head";
             case OFFICER -> "Officer";
             case SYSTEM_ADMIN -> "System Administrator";
+            case DEVELOPER -> "External Developer";
         };
     }
 
