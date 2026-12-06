@@ -8,8 +8,11 @@ Component-Based Software Engineering (CBSE) project — **central document libra
 |---|---|---|
 | **Sprint 0 — Setup** | Revision 3 specs, UML Component Diagram (`docs/diagrams/`), Docker Compose (`infra/`), Spring Boot & Vite skeletons, smoke-test screenshots (`docs/evidence/sprint-0-infra/`) | Completed |
 | **Sprint 1 — People & Auth** | Company-created onboarding (`INVITED`/`ACTIVE`/`DISABLED`), 7 construction departments & positions, Flyway `V1`–`V2`, 15m in-memory JWT + 7d `HttpOnly` refresh cookie, forgot/setup password, Resend email adapter, HR/Admin People directory | Completed |
-| **Sprint 2 — Upload, Quarantine & ClamAV** | Flyway `V3` `documents` table, validation (`PDF`, `DOCX`, `TXT`, `PNG`, `JPG/JPEG`; max 10 MB; `400`/`413`), UUID storage via `FileStorage` (`LocalFileStorageAdapter`), `VirusScanner` -> `ClamAvAdapter` (TCP `3310` `INSTREAM`), fail-safe `PENDING_SCAN` quarantine, gated downloads, redesigned Landing/Auth/Workspace UI, `UploadForm`, `DocumentsPage`, `DocumentDetailsPage`, `DocumentProcessingTimeline`, and Admin `Quarantine Monitor` | Completed |
-| **Next Sprints** | `AccessPolicy` collections/grants, SeaweedFS bucket adapter activation, Apache Tika + Tesseract OCR extraction, search, attach links, `ntfy` + HMAC webhooks, live health probes | Planned |
+| **Sprint 2 — Access & Systems** | Deny-by-default `AccessPolicy`, collections/grants, system onboarding, expiring API keys, developer portal, and `X-On-Behalf-Of` access narrowing | Implemented |
+| **Sprint 3 — Intake** | Document upload, validation, quarantine, ClamAV scanning, rejection and pending-scan handling | Implemented |
+| **Sprint 4 — Library** | SeaweedFS storage, Tika extraction, Tesseract OCR fallback, permission-filtered search, download, and document links | Implemented |
+| **Sprint 5 — Notifications & Webhooks** | ntfy lifecycle notifications, signed HMAC-SHA256 webhooks to the submitting API client, encrypted webhook secrets, delivery history, and admin/developer delivery views | Implemented; live Docker evidence pending |
+| **Next Sprints** | Health monitoring, audit log UI, delivery retries, final report and demo evidence | Planned |
 
 ---
 
@@ -21,9 +24,9 @@ Component-Based Software Engineering (CBSE) project — **central document libra
 | **PostgreSQL** | `5432` (JDBC) | Users, departments, sessions, audit logs, document metadata |
 | **SeaweedFS** | `8333` (S3 / HTTP) | Object storage (`quarantine` and `clean` buckets) |
 | **ClamAV** | `3310` (TCP `INSTREAM`) | Malware scanning on every uploaded file |
-| **Apache Tika Server** | `9998` (REST) | Text extraction for PDF, DOCX, TXT *(next sprint)* |
-| **Tesseract OCR Server** | `8884` (REST) | OCR fallback for scanned PDFs and PNG/JPG images *(next sprint)* |
-| **ntfy** | `8090` (REST) | Acceptance/rejection alert dispatch *(next sprint)* |
+| **Apache Tika Server** | `9998` (REST) | Text extraction for PDF, DOCX, TXT |
+| **Tesseract OCR Server** | `8884` (REST) | OCR for images and scanned PDFs when Tika returns insufficient text |
+| **ntfy** | `8090` (REST) | Safe document lifecycle notifications; failures are recorded without failing uploads |
 
 ### Newly Developed Native Applications
 | Component | Stack | Port |
@@ -38,7 +41,7 @@ Component-Based Software Engineering (CBSE) project — **central document libra
 ### 1. Configure Environment Variables
 ```powershell
 Copy-Item infra\.env.example infra\.env
-# Set DB_PASSWORD, JWT_SECRET (>= 32 chars), ADMIN_EMAIL, ADMIN_PASSWORD, etc.
+# Set DB_PASSWORD, JWT_SECRET (>= 32 chars), WEBHOOK_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, etc.
 ```
 
 ### 2. Start Docker Services
@@ -75,10 +78,17 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to `http://localhost:8080`.
 | `GET` | `/auth/me`, `/departments` | Authenticated | Current user profile and construction departments |
 | `GET, POST, PATCH` | `/users`, `/users/{id}/reset-link` | HR or `ADMIN` | Company-created onboarding, transfers, disable, reset links |
 | `POST` | `/documents` | Authenticated | Upload (`PDF`, `DOCX`, `TXT`, `PNG`, `JPG/JPEG`; max 10 MB) -> quarantine -> ClamAV scan |
-| `GET` | `/documents`, `/documents/{id}` | Owner or `ADMIN` | List/search documents and view sanitized scan metadata |
-| `GET` | `/documents/{id}/file` | Owner or `ADMIN` | Download verified file (blocked with `409` unless `ACCEPTED`) |
-| `POST` | `/documents/{id}/rescan` | `ADMIN` only | Retry ClamAV scan on `PENDING_SCAN` quarantined files |
+| `GET` | `/documents`, `/documents/{id}` | Document `AccessPolicy` | Permission-filtered search and document metadata |
+| `GET` | `/documents/{id}/text` | Permitted document reader | Read extracted text under document access policy |
+| `GET` | `/documents/{id}/file` | Document `AccessPolicy` | Download verified file (blocked with `409` unless `ACCEPTED`) |
+| `POST` | `/documents/{id}/rescan` | `ADMIN` or collection manager | Retry ClamAV scan on `PENDING_SCAN` quarantined files |
+| `POST` | `/documents/{id}/extract` | Document owner or permitted reader | Retry text extraction for an accepted document |
+| `GET` | `/documents/{id}/links` | Permitted document reader | List links to external business records |
+| `GET` | `/notifications/deliveries` | `ADMIN` only | Recent ntfy and webhook delivery status |
+| `GET` | `/developer/deliveries` | Signed-in developer | Webhook deliveries for the developer’s own API clients |
 | `GET` | `/health` | Public | Backend liveness check |
+
+When an API client is activated with a webhook URL, SDSS returns its `whsec_...` signing secret once. The secret is encrypted at rest; configure `WEBHOOK_ENCRYPTION_KEY` in `infra/.env`. Webhook payloads contain document metadata only, never file content or extracted text.
 
 ---
 
@@ -90,5 +100,5 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to `http://localhost:8080`.
   - `backend/` — Spring Boot modular monolith (`com.sdss.user`, `com.sdss.document`, `com.sdss.audit`, `com.sdss.integration`, `com.sdss.common`)
   - `frontend/` — React + TypeScript + Vite Web UI (Landing, Auth, Workspace Overview, Documents Upload/Table/Timeline, HR/Admin People Directory, Admin Quarantine Monitor)
   - `infra/` — Docker Compose setup and `.env.example`
-  - `docs/` — UML component diagrams, Sprint 0 infrastructure screenshots, challenges log, and Sprint 2 verification checklists
+  - `docs/` — UML component diagrams, infrastructure screenshots, challenges log, and sprint verification checklists (`docs/evidence/sprint-5-notify/README.md` tracks remaining live checks)
   - `CONTRIBUTING.md` — Git feature-branch + PR workflow and Conventional Commits guide
