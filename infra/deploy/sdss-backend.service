@@ -1,0 +1,20 @@
+[Unit]
+Description=SDSS Spring Boot Backend Service
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ombeni
+Group=ombeni
+WorkingDirectory=/home/ombeni/Dev/sdss
+ExecStart=/usr/bin/java -jar /home/ombeni/Dev/sdss/backend/target/sdss-backend-1.0.0.jar --server.address=127.0.0.1 --server.port=8080
+Restart=always
+RestartSec=5
+SuccessExitStatus=143
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=sdss-backend
+
+[Install]
+WantedBy=multi-user.target
