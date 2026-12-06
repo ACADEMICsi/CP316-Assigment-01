@@ -1,5 +1,7 @@
 package com.sdss.document;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.core.io.Resource;
 
 import java.time.Instant;
@@ -37,6 +39,7 @@ public final class DocumentDtos {
             String extractedText,
             String storageZone,
             boolean downloadable,
+            long linkCount,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -47,7 +50,8 @@ public final class DocumentDtos {
                 String apiClientName,
                 String collectionCode,
                 String collectionName,
-                boolean redactExtractedText
+                boolean redactExtractedText,
+                long linkCount
         ) {
             String zone = switch (doc.getStatus()) {
                 case ACCEPTED -> "CLEAN_VAULT";
@@ -89,6 +93,7 @@ public final class DocumentDtos {
                     redactExtractedText ? null : doc.getExtractedText(),
                     zone,
                     canDownload,
+                    linkCount,
                     doc.getCreatedAt(),
                     doc.getUpdatedAt()
             );
@@ -111,6 +116,43 @@ public final class DocumentDtos {
             int characterCount,
             String checksum,
             Instant updatedAt
+    ) {
+    }
+
+    public record CreateLinkRequest(
+            @Size(max = 120) String systemName,
+            @NotBlank @Size(max = 120) String recordNumber,
+            @Size(max = 500) String note
+    ) {
+    }
+
+    public record DocumentLinkResponse(
+            UUID id,
+            UUID documentId,
+            String systemName,
+            String recordNumber,
+            String note,
+            String createdByActor,
+            Instant createdAt
+    ) {
+        public static DocumentLinkResponse from(DocumentLink link) {
+            return new DocumentLinkResponse(
+                    link.getId(),
+                    link.getDocumentId(),
+                    link.getSystemName(),
+                    link.getRecordNumber(),
+                    link.getNote(),
+                    link.getCreatedByActor(),
+                    link.getCreatedAt()
+            );
+        }
+    }
+
+    public record UpdateDocumentRequest(
+            @Size(max = 255) String title,
+            @Size(max = 80) String documentType,
+            @Size(max = 120) String externalReference,
+            @Size(max = 60) String collectionCode
     ) {
     }
 

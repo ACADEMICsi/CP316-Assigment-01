@@ -271,4 +271,31 @@ class SeaweedFsStorageAdapterTest {
 
         verifyNoInteractions(s3Client);
     }
+
+    // Test 8: Move clean document between collections
+
+    @Test
+    void movesCleanDocumentToTargetCollectionObjectKey() {
+        UUID docId = UUID.randomUUID();
+        String sourceKey = "TENDERS/2026/12/" + docId + ".pdf";
+        YearMonth now = YearMonth.now(ZoneOffset.UTC);
+        String expectedTargetKey = String.format(
+                "CLIENT_CONTRACTS/%04d/%02d/%s.pdf",
+                now.getYear(),
+                now.getMonthValue(),
+                docId);
+
+        when(s3Client.getObjectAsBytes(
+                org.mockito.ArgumentMatchers.<Consumer<GetObjectRequest.Builder>>any()))
+                .thenReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), fileBytes));
+
+        String moved = adapter.moveCleanObject("clean/" + sourceKey, "CLIENT_CONTRACTS", docId);
+
+        assertThat(moved).isEqualTo("clean/" + expectedTargetKey);
+        verify(s3Client).putObject(
+                org.mockito.ArgumentMatchers.<Consumer<PutObjectRequest.Builder>>any(),
+                any(RequestBody.class));
+        verify(s3Client).deleteObject(
+                org.mockito.ArgumentMatchers.<Consumer<DeleteObjectRequest.Builder>>any());
+    }
 }

@@ -180,6 +180,68 @@ public class SeaweedFsStorageAdapter implements FileStorage {
     }
 
     @Override
+    public String moveCleanObject(
+            String currentCleanRelativePath,
+            String targetCollectionCode,
+            UUID documentId) {
+
+        StorageLocation source = parseLocation(currentCleanRelativePath);
+
+        if (!cleanBucket.equals(source.bucket())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Only clean accepted documents can be moved between collections");
+        }
+
+        int dot = source.key().lastIndexOf('.');
+        String ext = (dot >= 0 && dot < source.key().length() - 1)
+                ? source.key().substring(dot + 1)
+                : "bin";
+        String targetKey = buildObjectKey(targetCollectionCode, documentId, ext);
+        if (targetKey.equals(source.key())) {
+            return currentCleanRelativePath;
+        }
+
+        try {
+            ensureBucketExists(cleanBucket);
+
+            byte[] bytes = s3Client.getObjectAsBytes(
+                    request -> request
+                            .bucket(cleanBucket)
+                            .key(source.key()))
+                    .asByteArray();
+
+            s3Client.putObject(
+                    request -> request
+                            .bucket(cleanBucket)
+                            .key(targetKey),
+                    RequestBody.fromBytes(bytes));
+
+            try {
+                s3Client.deleteObject(
+                        request -> request
+                                .bucket(cleanBucket)
+                                .key(source.key()));
+            } catch (SdkException ex) {
+                try {
+                    s3Client.deleteObject(
+                            request -> request
+                                    .bucket(cleanBucket)
+                                    .key(targetKey));
+                } catch (SdkException cleanupFailure) {
+                    ex.addSuppressed(cleanupFailure);
+                }
+                throw ex;
+            }
+
+            return cleanBucket + "/" + targetKey;
+
+        } catch (SdkException ex) {
+            throw storageUnavailable();
+        }
+    }
+
+    @Override
     public InputStream openStream(String relativePath) {
         return new ByteArrayInputStream(readObject(relativePath));
     }

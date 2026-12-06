@@ -1,25 +1,37 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
   ArrowLeft,
   ArrowsClockwise,
+  Check,
+  Copy,
   DownloadSimple,
   FileText,
+  LinkSimple,
   Lock,
+  PencilSimple,
   ShieldCheck,
+  Trash,
 } from "@phosphor-icons/react";
 
-import { listCollections } from "../api/access";
+import { listCollections, type CollectionSummary } from "../api/access";
 import { ApiError } from "../api/client";
 
 import {
+  createDocumentLink,
+  deleteDocument,
+  deleteDocumentLink,
   downloadDocumentFile,
   formatBytes,
   formatDateTime,
   getDocument,
+  listDocumentLinks,
   retryExtractionDocument,
   rescanDocument,
+  updateDocument,
+  type DocumentLinkRecord,
   type DocumentRecord,
   type DocumentStatus,
 } from "../api/documents";
@@ -91,21 +103,42 @@ function MetadataItem({
 
 export function DocumentDetailsPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { theme, isDark } = useTheme();
 
   const isAdmin = user?.role === "ADMIN";
 
   const [doc, setDoc] = useState<DocumentRecord | null>(null);
+  const [links, setLinks] = useState<DocumentLinkRecord[]>([]);
+  const [managedCollections, setManagedCollections] = useState<CollectionSummary[]>([]);
   const [managedCollectionCodes, setManagedCollectionCodes] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [rescanning, setRescanning] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [copiedText, setCopiedText] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // Attach-by-reference link form
+  const [linkSystemName, setLinkSystemName] = useState("");
+  const [linkRecordNumber, setLinkRecordNumber] = useState("");
+  const [linkNote, setLinkNote] = useState("");
+  const [savingLink, setSavingLink] = useState(false);
+  const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
+
+  // Collection MANAGE edit / move / delete controls
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDocType, setEditDocType] = useState("");
+  const [editExternalRef, setEditExternalRef] = useState("");
+  const [editCollectionCode, setEditCollectionCode] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingDoc, setDeletingDoc] = useState(false);
 
   // Load document details
   useEffect(() => {
@@ -122,10 +155,15 @@ export function DocumentDetailsPage() {
     setActionError(null);
     setDoc(null);
 
-    getDocument(id)
-      .then((row) => {
+    Promise.all([getDocument(id), listDocumentLinks(id)])
+      .then(([row, docLinks]) => {
         if (active) {
           setDoc(row);
+          setLinks(docLinks);
+          setEditTitle(row.title || row.originalFileName);
+          setEditDocType(row.documentType || "");
+          setEditExternalRef(row.externalReference || "");
+          setEditCollectionCode(row.collectionCode || "");
         }
       })
       .catch((err: unknown) => {
@@ -177,13 +215,11 @@ export function DocumentDetailsPage() {
     listCollections()
       .then((rows) => {
         if (!active) return;
-        const codes = new Set<string>();
-        rows.forEach((col) => {
-          if (col.callerPermissions.includes("MANAGE")) {
-            codes.add(col.code);
-          }
-        });
-        setManagedCollectionCodes(codes);
+        const managed = rows.filter((col) =>
+          col.callerPermissions.includes("MANAGE"),
+        );
+        setManagedCollections(managed);
+        setManagedCollectionCodes(new Set(managed.map((col) => col.code)));
       })
       .catch(() => {
         // Ignore; backend enforces rescan authorization regardless
@@ -193,12 +229,121 @@ export function DocumentDetailsPage() {
     };
   }, []);
 
+  const canManage = Boolean(
+    doc?.collectionCode && managedCollectionCodes.has(doc.collectionCode),
+  );
+
   const canRescan = Boolean(
     doc &&
       doc.status === "PENDING_SCAN" &&
-      (isAdmin ||
-        (doc.collectionCode && managedCollectionCodes.has(doc.collectionCode))),
+      (isAdmin || canManage),
   );
+
+  async function handleCopyExtractedText() {
+    if (!doc?.extractedText) return;
+    await navigator.clipboard.writeText(doc.extractedText);
+    setCopiedText(true);
+    window.setTimeout(() => setCopiedText(false), 2000);
+  }
+
+  async function handleCreateLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!doc || savingLink) return;
+    if (!linkSystemName.trim() || !linkRecordNumber.trim()) {
+      setActionError("Enter both a system name and a record number.");
+      return;
+    }
+
+    setSavingLink(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const created = await createDocumentLink(doc.id, {
+        systemName: linkSystemName.trim(),
+        recordNumber: linkRecordNumber.trim(),
+        note: linkNote.trim() || undefined,
+      });
+      setLinks((prev) => [created, ...prev]);
+      setLinkSystemName("");
+      setLinkRecordNumber("");
+      setLinkNote("");
+      setActionNotice(
+        `Attached to ${created.systemName} record ${created.recordNumber}.`,
+      );
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Unable to attach link.",
+      );
+    } finally {
+      setSavingLink(false);
+    }
+  }
+
+  async function handleDeleteLink(link: DocumentLinkRecord) {
+    if (!doc || removingLinkId) return;
+    setRemovingLinkId(link.id);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      await deleteDocumentLink(doc.id, link.id);
+      setLinks((prev) => prev.filter((item) => item.id !== link.id));
+      setActionNotice(`Removed link to ${link.recordNumber}.`);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Unable to remove link.",
+      );
+    } finally {
+      setRemovingLinkId(null);
+    }
+  }
+
+  async function handleSaveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!doc || !canManage || savingEdit) return;
+    setSavingEdit(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const updated = await updateDocument(doc.id, {
+        title: editTitle.trim() || undefined,
+        documentType: editDocType,
+        externalReference: editExternalRef,
+        collectionCode:
+          editCollectionCode && editCollectionCode !== doc.collectionCode
+            ? editCollectionCode
+            : undefined,
+      });
+      setDoc(updated);
+      setEditing(false);
+      setActionNotice("Saved document changes.");
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Unable to update document.",
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteDocument() {
+    if (!doc || !canManage || deletingDoc) return;
+    const confirmed = window.confirm(
+      `Delete "${doc.title || doc.originalFileName}" (${doc.referenceCode}) permanently? This removes the stored file and all attached links.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingDoc(true);
+    setActionError(null);
+    try {
+      await deleteDocument(doc.id);
+      navigate("/documents", { replace: true });
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Unable to delete document.",
+      );
+      setDeletingDoc(false);
+    }
+  }
 
   // Retry malware scanning
   async function handleRescan() {
@@ -347,6 +492,22 @@ export function DocumentDetailsPage() {
               />
 
               {extracting ? "Retrying extraction..." : "Retry text extraction"}
+            </button>
+          )}
+
+          {doc && canManage && (
+            <button
+              type="button"
+              disabled={busy || deletingDoc}
+              onClick={() => {
+                setEditing((prev) => !prev);
+                setActionError(null);
+                setActionNotice(null);
+              }}
+              className={secondaryBtn}
+            >
+              <PencilSimple size={15} />
+              {editing ? "Close editor" : "Manage"}
             </button>
           )}
 
@@ -656,6 +817,139 @@ export function DocumentDetailsPage() {
             </section>
           </div>
 
+          {/* Action feedback */}
+          {actionNotice && (
+            <div
+              role="status"
+              className={`rounded-lg border px-4 py-3 text-sm ${
+                isDark
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {actionNotice}
+            </div>
+          )}
+
+          {/* Collection MANAGE panel (edit metadata, move between MANAGE collections, or delete) */}
+          {editing && canManage && (
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Manage document</h2>
+                  <p className={`mt-1 text-sm ${mutedClass}`}>
+                    Edit metadata, move to another collection you manage, or remove this record.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={deletingDoc}
+                  onClick={() => void handleDeleteDocument()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash size={14} />
+                  {deletingDoc ? "Deleting..." : "Delete document"}
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEdit} className="mt-5 space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="edit-title" className="text-xs font-medium">
+                      Document title
+                    </label>
+                    <input
+                      id="edit-title"
+                      type="text"
+                      maxLength={255}
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                        isDark
+                          ? "border-slate-700 bg-slate-950 text-slate-100"
+                          : "border-slate-300 bg-white text-slate-900"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-type" className="text-xs font-medium">
+                      Document type
+                    </label>
+                    <input
+                      id="edit-type"
+                      type="text"
+                      maxLength={80}
+                      value={editDocType}
+                      onChange={(e) => setEditDocType(e.target.value)}
+                      placeholder="e.g. CONTRACT, INVOICE"
+                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                        isDark
+                          ? "border-slate-700 bg-slate-950 text-slate-100"
+                          : "border-slate-300 bg-white text-slate-900"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-ref" className="text-xs font-medium">
+                      External reference
+                    </label>
+                    <input
+                      id="edit-ref"
+                      type="text"
+                      maxLength={120}
+                      value={editExternalRef}
+                      onChange={(e) => setEditExternalRef(e.target.value)}
+                      placeholder="Deal, invoice, or PO number"
+                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                        isDark
+                          ? "border-slate-700 bg-slate-950 text-slate-100"
+                          : "border-slate-300 bg-white text-slate-900"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-collection" className="text-xs font-medium">
+                      Collection (requires MANAGE on both collections to move)
+                    </label>
+                    <select
+                      id="edit-collection"
+                      disabled={doc.status !== "ACCEPTED" || managedCollections.length <= 1}
+                      value={editCollectionCode}
+                      onChange={(e) => setEditCollectionCode(e.target.value)}
+                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 disabled:opacity-60 ${
+                        isDark
+                          ? "border-slate-700 bg-slate-950 text-slate-100"
+                          : "border-slate-300 bg-white text-slate-900"
+                      }`}
+                    >
+                      {managedCollections.map((col) => (
+                        <option key={col.id} value={col.code}>
+                          {col.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className={secondaryBtn}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className={primaryBtn}
+                  >
+                    {savingEdit ? "Saving..." : "Save changes"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
           {/* Existing processing timeline */}
           <section className={cardClass}>
             <h2 className="text-lg font-semibold">
@@ -672,6 +966,142 @@ export function DocumentDetailsPage() {
             />
           </section>
 
+          {/* Linked business records (UC-C: attach by reference without duplicating files) */}
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">Linked business records</h2>
+                <p className={`mt-1 text-sm ${mutedClass}`}>
+                  Attach this stored document to purchase orders, deals, or invoices by reference without creating a second copy. Links never grant document access.
+                </p>
+              </div>
+              <span className={`text-xs font-medium tabular-nums ${mutedClass}`}>
+                {links.length} link{links.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            {links.length === 0 ? (
+              <div
+                className={`mt-5 rounded-lg border p-4 text-sm ${borderClass} ${mutedClass}`}
+              >
+                No business records linked yet.
+              </div>
+            ) : (
+              <ul
+                className={`mt-5 divide-y rounded-lg border ${borderClass} ${
+                  isDark ? "divide-slate-800" : "divide-slate-200"
+                }`}
+              >
+                {links.map((link) => (
+                  <li
+                    key={link.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <LinkSimple size={15} className={mutedClass} />
+                        <span className="font-medium">{link.systemName}</span>
+                        <code
+                          className={`rounded border px-2 py-0.5 font-mono text-xs ${borderClass}`}
+                        >
+                          {link.recordNumber}
+                        </code>
+                      </div>
+                      {link.note && (
+                        <p className={`mt-1 text-xs ${mutedClass}`}>{link.note}</p>
+                      )}
+                      <p className={`mt-1 text-xs ${mutedClass}`}>
+                        Linked by {link.createdByActor} on {formatDateTime(link.createdAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={removingLinkId === link.id}
+                      onClick={() => void handleDeleteLink(link)}
+                      className={secondaryBtn}
+                    >
+                      <Trash size={14} />
+                      {removingLinkId === link.id ? "Removing..." : "Remove"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {doc.status === "ACCEPTED" ? (
+              <form
+                onSubmit={handleCreateLink}
+                className={`mt-5 grid grid-cols-1 gap-3 border-t pt-5 sm:grid-cols-4 sm:items-end ${borderClass}`}
+              >
+                <div>
+                  <label htmlFor="link-system" className="text-xs font-medium">
+                    System name
+                  </label>
+                  <input
+                    id="link-system"
+                    required
+                    maxLength={120}
+                    value={linkSystemName}
+                    onChange={(e) => setLinkSystemName(e.target.value)}
+                    placeholder="Procurement System"
+                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                      isDark
+                        ? "border-slate-700 bg-slate-950 text-slate-100"
+                        : "border-slate-300 bg-white text-slate-900"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="link-record" className="text-xs font-medium">
+                    Record number
+                  </label>
+                  <input
+                    id="link-record"
+                    required
+                    maxLength={120}
+                    value={linkRecordNumber}
+                    onChange={(e) => setLinkRecordNumber(e.target.value)}
+                    placeholder="PO-2026-114"
+                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                      isDark
+                        ? "border-slate-700 bg-slate-950 text-slate-100"
+                        : "border-slate-300 bg-white text-slate-900"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="link-note" className="text-xs font-medium">
+                    Note (optional)
+                  </label>
+                  <input
+                    id="link-note"
+                    maxLength={500}
+                    value={linkNote}
+                    onChange={(e) => setLinkNote(e.target.value)}
+                    placeholder="Supplier invoice attachment"
+                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
+                      isDark
+                        ? "border-slate-700 bg-slate-950 text-slate-100"
+                        : "border-slate-300 bg-white text-slate-900"
+                    }`}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingLink}
+                  className={`${primaryBtn} h-10`}
+                >
+                  <LinkSimple size={15} />
+                  {savingLink ? "Attaching..." : "Attach link"}
+                </button>
+              </form>
+            ) : (
+              <p className={`mt-4 text-xs ${mutedClass}`}>
+                Business record links can be added once this document passes malware scanning.
+              </p>
+            )}
+          </section>
+
           {/* Preserve existing text extraction functionality */}
           <section className={cardClass}>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -683,13 +1113,25 @@ export function DocumentDetailsPage() {
                 </p>
               </div>
 
-              {doc.extractionMethod && (
-                <span
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium ${borderClass}`}
-                >
-                  {doc.extractionMethod}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {doc.extractedText && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyExtractedText()}
+                    className={secondaryBtn}
+                  >
+                    {copiedText ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedText ? "Copied" : "Copy text"}
+                  </button>
+                )}
+                {doc.extractionMethod && (
+                  <span
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${borderClass}`}
+                  >
+                    {doc.extractionMethod}
+                  </span>
+                )}
+              </div>
             </div>
 
             {doc.status !== "ACCEPTED" ? (

@@ -59,6 +59,8 @@ export function DocumentsPage() {
   // Search and filters (delegated to backend SQL-enforced AccessPolicy query)
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [externalRefFilter, setExternalRefFilter] = useState("");
+  const [debouncedExternalRef, setDebouncedExternalRef] = useState("");
   const [collectionFilter, setCollectionFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<DocumentStatus | "">("");
 
@@ -66,13 +68,14 @@ export function DocumentsPage() {
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
 
-  // Debounce search text before querying the backend
+  // Debounce search text and reference filter before querying the backend
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(search.trim());
+      setDebouncedExternalRef(externalRefFilter.trim());
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, externalRefFilter]);
 
   // Load accessible collections once for filter options and MANAGE rescan permissions
   useEffect(() => {
@@ -107,6 +110,7 @@ export function DocumentsPage() {
     try {
       const rows = await listDocuments({
         q: debouncedSearch || undefined,
+        externalReference: debouncedExternalRef || undefined,
         collection: collectionFilter || undefined,
         status: statusFilter || undefined,
       });
@@ -118,7 +122,7 @@ export function DocumentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, collectionFilter, statusFilter]);
+  }, [debouncedSearch, debouncedExternalRef, collectionFilter, statusFilter]);
 
   useEffect(() => {
     void loadDocuments();
@@ -181,6 +185,7 @@ export function DocumentsPage() {
 
   function clearFilters() {
     setSearch("");
+    setExternalRefFilter("");
     setCollectionFilter("");
     setStatusFilter("");
   }
@@ -255,7 +260,9 @@ export function DocumentsPage() {
 
   const statusStyles = isDark ? STATUS_BADGE_DARK : STATUS_BADGE_LIGHT;
 
-  const hasFilters = Boolean(search.trim() || collectionFilter || statusFilter);
+  const hasFilters = Boolean(
+    search.trim() || externalRefFilter.trim() || collectionFilter || statusFilter,
+  );
 
   return (
     <AppShell
@@ -328,10 +335,20 @@ export function DocumentsPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   aria-label="Search documents"
-                  placeholder="Search documents, titles or references..."
+                  placeholder="Search title, text, or record number"
                   className={`${inputClass} w-full pl-10`}
                 />
               </div>
+
+              {/* Deal / Invoice / PO reference filter */}
+              <input
+                type="search"
+                value={externalRefFilter}
+                onChange={(event) => setExternalRefFilter(event.target.value)}
+                aria-label="Filter by deal, invoice, or PO reference"
+                placeholder="Deal, invoice, or PO #"
+                className={`${inputClass} w-full lg:w-48`}
+              />
 
               {/* Collection filter */}
               <select
@@ -587,14 +604,22 @@ export function DocumentsPage() {
                         {doc.referenceCode}
                       </td>
 
-                      {/* External reference */}
+                      {/* External reference and attached link count */}
                       <td className="px-4 py-4 text-xs">
                         <span
-                          className="block max-w-[180px] truncate"
+                          className="block max-w-[180px] truncate font-mono"
                           title={doc.externalReference || ""}
                         >
                           {doc.externalReference || "—"}
                         </span>
+                        {doc.linkCount > 0 && (
+                          <span
+                            className={`mt-1 inline-block text-[11px] tabular-nums ${mutedClass}`}
+                          >
+                            {doc.linkCount} linked record
+                            {doc.linkCount === 1 ? "" : "s"}
+                          </span>
+                        )}
                       </td>
 
                       {/* Owner */}

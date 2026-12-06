@@ -70,6 +70,15 @@ public class LocalFileStorageAdapter implements FileStorage {
     }
 
     @Override
+    public String moveCleanObject(String currentCleanRelativePath, String targetCollectionCode, UUID documentId) {
+        if (currentCleanRelativePath == null || !currentCleanRelativePath.startsWith(UPLOADS_PREFIX)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only clean accepted documents can be moved between collections");
+        }
+        // In test local storage, clean files stay under uploads/<documentId>.<ext>
+        return currentCleanRelativePath;
+    }
+
+    @Override
     public InputStream openStream(String relativePath) {
         Path path = resolveRelative(relativePath);
         try {
