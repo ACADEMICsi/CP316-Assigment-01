@@ -3,6 +3,7 @@ package com.sdss.document;
 import com.sdss.common.security.AccessCaller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -10,9 +11,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -131,5 +135,56 @@ public class DocumentController {
             Authentication authentication
     ) {
         return documentService.retryExtraction(id, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @PostMapping("/{id}/links")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Attach an accepted document to an external business record by reference (UC-C; returns 404 if unauthorized)")
+    public DocumentDtos.DocumentLinkResponse createLink(
+            @PathVariable UUID id,
+            @Valid @RequestBody DocumentDtos.CreateLinkRequest request,
+            Authentication authentication
+    ) {
+        return documentService.createLink(id, request, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @GetMapping("/{id}/links")
+    @Operation(summary = "List business record links attached to a permitted document (returns 404 if unauthorized)")
+    public List<DocumentDtos.DocumentLinkResponse> listLinks(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        return documentService.listLinks(id, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @DeleteMapping("/{id}/links/{linkId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Remove a business record link from a permitted document")
+    public void deleteLink(
+            @PathVariable UUID id,
+            @PathVariable UUID linkId,
+            Authentication authentication
+    ) {
+        documentService.deleteLink(id, linkId, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @PatchMapping("/{id}")
+    @Operation(summary = "Edit document metadata or move between collections (requires MANAGE on source and destination)")
+    public DocumentDtos.DocumentResponse updateDocument(
+            @PathVariable UUID id,
+            @Valid @RequestBody DocumentDtos.UpdateDocumentRequest request,
+            Authentication authentication
+    ) {
+        return documentService.updateDocument(id, request, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Delete a document and its stored object (requires MANAGE on its collection)")
+    public void deleteDocument(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        documentService.deleteDocument(id, AccessCaller.fromAuthentication(authentication));
     }
 }

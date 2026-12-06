@@ -47,8 +47,26 @@ export interface DocumentRecord {
   extractedText: string | null;
   storageZone: StorageZone;
   downloadable: boolean;
+  linkCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DocumentLinkRecord {
+  id: string;
+  documentId: string;
+  systemName: string;
+  recordNumber: string;
+  note: string | null;
+  createdByActor: string;
+  createdAt: string;
+}
+
+export interface UpdateDocumentPayload {
+  title?: string;
+  documentType?: string;
+  externalReference?: string;
+  collectionCode?: string;
 }
 
 // Sprint 3: Upload metadata
@@ -150,6 +168,45 @@ export function rescanDocument(id: string): Promise<DocumentRecord> {
 export function retryExtractionDocument(id: string): Promise<DocumentRecord> {
   return apiRequest<DocumentRecord>(`/api/v1/documents/${id}/extract`, {
     method: "POST",
+  });
+}
+
+export function listDocumentLinks(documentId: string): Promise<DocumentLinkRecord[]> {
+  return apiRequest<DocumentLinkRecord[]>(`/api/v1/documents/${documentId}/links`);
+}
+
+export function createDocumentLink(
+  documentId: string,
+  payload: { systemName: string; recordNumber: string; note?: string },
+): Promise<DocumentLinkRecord> {
+  return apiRequest<DocumentLinkRecord>(`/api/v1/documents/${documentId}/links`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDocumentLink(
+  documentId: string,
+  linkId: string,
+): Promise<void> {
+  return apiRequest<void>(`/api/v1/documents/${documentId}/links/${linkId}`, {
+    method: "DELETE",
+  });
+}
+
+export function updateDocument(
+  documentId: string,
+  payload: UpdateDocumentPayload,
+): Promise<DocumentRecord> {
+  return apiRequest<DocumentRecord>(`/api/v1/documents/${documentId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDocument(documentId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/documents/${documentId}`, {
+    method: "DELETE",
   });
 }
 

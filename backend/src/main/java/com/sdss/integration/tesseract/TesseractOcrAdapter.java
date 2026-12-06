@@ -26,14 +26,16 @@ import java.nio.file.Path;
 @Component
 public class TesseractOcrAdapter implements OcrExtractor {
 
-    private static final int MAX_PDF_PAGES = 100;
+    private final int maxPdfPages;
     private final RestClient client;
 
     public TesseractOcrAdapter(
             @Value("${sdss.tesseract.base-url:http://localhost:8884}") String baseUrl,
             @Value("${sdss.tesseract.connect-timeout-ms:3000}") int connectTimeoutMs,
-            @Value("${sdss.tesseract.timeout-ms:30000}") int readTimeoutMs
+            @Value("${sdss.tesseract.timeout-ms:30000}") int readTimeoutMs,
+            @Value("${sdss.tesseract.max-pdf-pages:20}") int maxPdfPages
     ) {
+        this.maxPdfPages = maxPdfPages;
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(connectTimeoutMs);
         requestFactory.setReadTimeout(readTimeoutMs);
@@ -60,8 +62,8 @@ public class TesseractOcrAdapter implements OcrExtractor {
     private String extractPdf(Path source) throws IOException {
         StringBuilder text = new StringBuilder();
         try (PDDocument document = Loader.loadPDF(source.toFile())) {
-            if (document.getNumberOfPages() > MAX_PDF_PAGES) {
-                throw new IllegalArgumentException("PDF exceeds the OCR page limit");
+            if (document.getNumberOfPages() > maxPdfPages) {
+                throw new IllegalArgumentException("PDF exceeds the OCR page limit (" + maxPdfPages + " pages)");
             }
             PDFRenderer renderer = new PDFRenderer(document);
             for (int page = 0; page < document.getNumberOfPages(); page++) {

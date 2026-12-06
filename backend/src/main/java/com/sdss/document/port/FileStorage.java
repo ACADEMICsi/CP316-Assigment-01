@@ -16,6 +16,8 @@ public interface FileStorage {
 
     String promoteToUploads(String quarantineRelativePath);
 
+    String moveCleanObject(String currentCleanRelativePath, String targetCollectionCode, UUID documentId);
+
     InputStream openStream(String relativePath);
 
     Resource loadAsResource(String relativePath);

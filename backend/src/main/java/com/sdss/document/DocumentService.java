@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.Year;
 import java.util.Collections;
 import java.util.HashMap;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final DocumentLinkRepository documentLinkRepository;
     private final DocumentCollectionRepository collectionRepository;
     private final UserRepository userRepository;
     private final ApiClientRepository apiClientRepository;
@@ -56,6 +58,7 @@ public class DocumentService {
 
     public DocumentService(
             DocumentRepository documentRepository,
+            DocumentLinkRepository documentLinkRepository,
             DocumentCollectionRepository collectionRepository,
             UserRepository userRepository,
             ApiClientRepository apiClientRepository,
@@ -67,6 +70,7 @@ public class DocumentService {
             OcrExtractor ocrExtractor,
             AuditService auditService) {
         this.documentRepository = documentRepository;
+        this.documentLinkRepository = documentLinkRepository;
         this.collectionRepository = collectionRepository;
         this.userRepository = userRepository;
         this.apiClientRepository = apiClientRepository;
@@ -156,7 +160,7 @@ public class DocumentService {
             applyClamAvScan(doc, quarantinePath, caller.auditActor(), false);
             doc = documentRepository.save(doc);
 
-            return toResponse(doc, humanOwner, caller.apiClientName(), targetCollection, false);
+            return toResponse(doc, humanOwner, caller.apiClientName(), targetCollection, false, 0L);
         } catch (RuntimeException ex) {
             try {
                 fileStorage.deleteIfExists(quarantinePath);
@@ -200,13 +204,15 @@ public class DocumentService {
         Map<UUID, User> owners = resolveOwners(docs);
         Map<UUID, ApiClient> clients = resolveClients(docs);
         Map<UUID, DocumentCollection> collections = resolveCollections(docs);
+        Map<UUID, Long> linkCounts = resolveLinkCounts(docs);
 
         return docs.stream()
                 .map(d -> {
                     User owner = d.getOwnerUserId() != null ? owners.get(d.getOwnerUserId()) : null;
                     ApiClient client = d.getApiClientId() != null ? clients.get(d.getApiClientId()) : null;
                     DocumentCollection col = d.getCollectionId() != null ? collections.get(d.getCollectionId()) : null;
-                    return toResponse(d, owner, client != null ? client.getName() : null, col, false);
+                    long links = linkCounts.getOrDefault(d.getId(), 0L);
+                    return toResponse(d, owner, client != null ? client.getName() : null, col, false, links);
                 })
                 .toList();
     }
@@ -308,6 +314,182 @@ public class DocumentService {
         // receive extracted document text.
         boolean redactText = !accessPolicy.canReadDocument(caller, doc);
         return toSingleResponse(doc, redactText);
+    }
+
+    @Transactional
+    public DocumentDtos.DocumentLinkResponse createLink(
+            UUID documentId,
+            DocumentDtos.CreateLinkRequest request,
+            AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+
+        if (doc.getStatus() != DocumentStatus.ACCEPTED) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Only accepted documents can be attached to business records");
+        }
+
+        String systemName = (request.systemName() != null && !request.systemName().isBlank())
+                ? request.systemName().trim()
+                : (caller.isApiClient() ? caller.apiClientName() : null);
+        if (systemName == null || systemName.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "System name is required");
+        }
+        String recordNumber = request.recordNumber().trim();
+        String note = (request.note() != null && !request.note().isBlank()) ? request.note().trim() : null;
+
+        if (documentLinkRepository
+                .findByDocumentIdAndSystemNameIgnoreCaseAndRecordNumberIgnoreCase(documentId, systemName, recordNumber)
+                .isPresent()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "This document is already linked to " + systemName + " record " + recordNumber);
+        }
+
+        DocumentLink link = new DocumentLink(
+                UUID.randomUUID(),
+                documentId,
+                systemName,
+                recordNumber,
+                note,
+                caller.auditActor(),
+                Instant.now());
+        link = documentLinkRepository.save(link);
+
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_LINK_CREATED",
+                documentId,
+                "Linked " + doc.getReferenceCode() + " to " + systemName + " record " + recordNumber);
+
+        return DocumentDtos.DocumentLinkResponse.from(link);
+    }
+
+    @Transactional
+    public List<DocumentDtos.DocumentLinkResponse> listLinks(UUID documentId, AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+        if (caller.isApiClient()) {
+            auditService.record(
+                    caller.auditActor(),
+                    "DOCUMENT_LINKS_ACCESSED",
+                    doc.getId(),
+                    "Listed business record links for " + doc.getReferenceCode());
+        }
+        return documentLinkRepository.findByDocumentIdOrderByCreatedAtDesc(documentId)
+                .stream()
+                .map(DocumentDtos.DocumentLinkResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public void deleteLink(UUID documentId, UUID linkId, AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+        DocumentLink link = documentLinkRepository.findByIdAndDocumentId(linkId, documentId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document link not found"));
+
+        documentLinkRepository.delete(link);
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_LINK_DELETED",
+                doc.getId(),
+                "Removed link to " + link.getSystemName() + " record " + link.getRecordNumber());
+    }
+
+    @Transactional
+    public DocumentDtos.DocumentResponse updateDocument(
+            UUID documentId,
+            DocumentDtos.UpdateDocumentRequest request,
+            AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+
+        if (doc.getCollectionId() == null || !accessPolicy.canManageCollection(caller, doc.getCollectionId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "MANAGE permission on this collection is required to edit or move documents");
+        }
+
+        if (request.title() != null && !request.title().isBlank()) {
+            doc.setTitle(request.title().trim());
+        }
+        if (request.documentType() != null) {
+            doc.setDocumentType(request.documentType().isBlank() ? null : request.documentType().trim());
+        }
+        if (request.externalReference() != null) {
+            doc.setExternalReference(request.externalReference().isBlank() ? null : request.externalReference().trim());
+        }
+
+        boolean moved = false;
+        String sourceColCode = null;
+        String targetColCode = null;
+        if (request.collectionCode() != null && !request.collectionCode().isBlank()) {
+            DocumentCollection target = collectionRepository.findByCodeIgnoreCase(request.collectionCode().trim())
+                    .orElseThrow(() -> new ApiException(
+                            HttpStatus.BAD_REQUEST,
+                            "Unknown collection code: " + request.collectionCode()));
+            if (!target.getId().equals(doc.getCollectionId())) {
+                // ACCESS.md Rule 7: Moving requires MANAGE on BOTH source and destination collections
+                if (!accessPolicy.canMoveDocument(caller, doc.getCollectionId(), target.getId())) {
+                    throw new ApiException(
+                            HttpStatus.FORBIDDEN,
+                            "Moving a document requires MANAGE permission on both the source and destination collections");
+                }
+                if (doc.getStatus() != DocumentStatus.ACCEPTED || doc.getStoredPath() == null) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "Only accepted documents can be moved between collections");
+                }
+                sourceColCode = collectionRepository.findById(doc.getCollectionId())
+                        .map(DocumentCollection::getCode)
+                        .orElse(doc.getCollectionId().toString());
+                targetColCode = target.getCode();
+                String movedPath = fileStorage.moveCleanObject(doc.getStoredPath(), target.getCode(), doc.getId());
+                doc.setStoredPath(movedPath);
+                doc.setCollectionId(target.getId());
+                moved = true;
+            }
+        }
+
+        doc = documentRepository.save(doc);
+        if (moved) {
+            auditService.record(
+                    caller.auditActor(),
+                    "DOCUMENT_MOVED",
+                    doc.getId(),
+                    "Moved " + doc.getReferenceCode() + " from " + sourceColCode + " to " + targetColCode);
+        } else {
+            auditService.record(
+                    caller.auditActor(),
+                    "DOCUMENT_UPDATED",
+                    doc.getId(),
+                    "Updated metadata for " + doc.getReferenceCode());
+        }
+
+        return toSingleResponse(doc, false);
+    }
+
+    @Transactional
+    public void deleteDocument(UUID documentId, AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+        if (doc.getCollectionId() == null || !accessPolicy.canManageCollection(caller, doc.getCollectionId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "MANAGE permission on this collection is required to delete documents");
+        }
+
+        String storedPath = doc.getStoredPath();
+        String ref = doc.getReferenceCode();
+        String fileName = doc.getOriginalFileName();
+
+        documentRepository.delete(doc);
+        if (storedPath != null && !storedPath.isBlank()) {
+            fileStorage.deleteIfExists(storedPath);
+        }
+
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_DELETED",
+                documentId,
+                "Deleted " + ref + " (" + fileName + ")");
     }
 
     private DocumentCollection resolveTargetCollection(AccessCaller caller, String collectionCode, UUID collectionId) {
@@ -471,7 +653,8 @@ public class DocumentService {
         DocumentCollection col = doc.getCollectionId() != null
                 ? collectionRepository.findById(doc.getCollectionId()).orElse(null)
                 : null;
-        return toResponse(doc, owner, clientName, col, redactText);
+        long linkCount = documentLinkRepository.findByDocumentIdOrderByCreatedAtDesc(doc.getId()).size();
+        return toResponse(doc, owner, clientName, col, redactText, linkCount);
     }
 
     private DocumentDtos.DocumentResponse toResponse(
@@ -479,7 +662,8 @@ public class DocumentService {
             User owner,
             String apiClientName,
             DocumentCollection collection,
-            boolean redactText) {
+            boolean redactText,
+            long linkCount) {
         String displayOwnerName = owner != null
                 ? owner.getName()
                 : (apiClientName != null ? "System: " + apiClientName : "Unknown");
@@ -491,7 +675,20 @@ public class DocumentService {
                 apiClientName,
                 collection != null ? collection.getCode() : null,
                 collection != null ? collection.getName() : null,
-                redactText);
+                redactText,
+                linkCount);
+    }
+
+    private Map<UUID, Long> resolveLinkCounts(List<Document> docs) {
+        List<UUID> ids = docs.stream().map(Document::getId).toList();
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : documentLinkRepository.countByDocumentIds(ids)) {
+            counts.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return counts;
     }
 
     private Map<UUID, User> resolveOwners(List<Document> docs) {
