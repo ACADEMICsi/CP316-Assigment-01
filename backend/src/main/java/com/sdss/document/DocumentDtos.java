@@ -40,6 +40,8 @@ public final class DocumentDtos {
             String storageZone,
             boolean downloadable,
             long linkCount,
+            String notificationStatus,
+            Instant notificationSentAt,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -52,6 +54,32 @@ public final class DocumentDtos {
                 String collectionName,
                 boolean redactExtractedText,
                 long linkCount
+        ) {
+            return from(
+                    doc,
+                    ownerName,
+                    ownerDepartment,
+                    apiClientName,
+                    collectionCode,
+                    collectionName,
+                    redactExtractedText,
+                    linkCount,
+                    null,
+                    null
+            );
+        }
+
+        public static DocumentResponse from(
+                Document doc,
+                String ownerName,
+                String ownerDepartment,
+                String apiClientName,
+                String collectionCode,
+                String collectionName,
+                boolean redactExtractedText,
+                long linkCount,
+                String notificationStatus,
+                Instant notificationSentAt
         ) {
             String zone = switch (doc.getStatus()) {
                 case ACCEPTED -> "CLEAN_VAULT";
@@ -94,6 +122,8 @@ public final class DocumentDtos {
                     zone,
                     canDownload,
                     linkCount,
+                    notificationStatus,
+                    notificationSentAt,
                     doc.getCreatedAt(),
                     doc.getUpdatedAt()
             );

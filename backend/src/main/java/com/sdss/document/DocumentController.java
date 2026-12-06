@@ -1,5 +1,6 @@
 package com.sdss.document;
 
+import com.sdss.common.health.HealthDtos;
 import com.sdss.common.security.AccessCaller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -135,6 +136,24 @@ public class DocumentController {
             Authentication authentication
     ) {
         return documentService.retryExtraction(id, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @GetMapping("/pending-extraction")
+    @Operation(summary = "Admin: list accepted documents awaiting text extraction retry")
+    public List<DocumentDtos.DocumentResponse> listPendingExtraction(Authentication authentication) {
+        return documentService.listPendingExtraction(AccessCaller.fromAuthentication(authentication));
+    }
+
+    @PostMapping("/retry-pending-scans")
+    @Operation(summary = "Admin: batch retry ClamAV scans for PENDING_SCAN quarantined documents")
+    public HealthDtos.BatchRetryResponse retryPendingScans(Authentication authentication) {
+        return documentService.retryPendingScans(AccessCaller.fromAuthentication(authentication));
+    }
+
+    @PostMapping("/retry-pending-extractions")
+    @Operation(summary = "Admin: batch retry text extraction for accepted documents with PENDING extraction")
+    public HealthDtos.BatchRetryResponse retryPendingExtractions(Authentication authentication) {
+        return documentService.retryPendingExtractions(AccessCaller.fromAuthentication(authentication));
     }
 
     @PostMapping("/{id}/links")

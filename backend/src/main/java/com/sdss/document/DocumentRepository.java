@@ -11,4 +11,7 @@ public interface DocumentRepository extends JpaRepository<Document, UUID>, JpaSp
     List<Document> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
     List<Document> findByStatusOrderByCreatedAtDesc(DocumentStatus status);
     List<Document> findByOwnerUserIdAndStatusOrderByCreatedAtDesc(UUID ownerUserId, DocumentStatus status);
+    List<Document> findByStatusAndExtractionMethodOrderByCreatedAtDesc(DocumentStatus status, ExtractionMethod extractionMethod);
+    long countByStatus(DocumentStatus status);
+    long countByStatusAndExtractionMethod(DocumentStatus status, ExtractionMethod extractionMethod);
 }

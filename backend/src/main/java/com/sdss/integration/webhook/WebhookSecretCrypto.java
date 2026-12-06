@@ -1,5 +1,6 @@
 package com.sdss.integration.webhook;
 
+import com.sdss.notification.WebhookSecretCipher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -16,7 +17,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 @Component
-public class WebhookSecretCrypto {
+public class WebhookSecretCrypto implements WebhookSecretCipher {
     private static final String DEV_KEY = "sdss-local-webhook-encryption-key-32-bytes";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final SecretKeySpec key;

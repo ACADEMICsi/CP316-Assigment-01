@@ -8,7 +8,7 @@ import com.sdss.access.DocumentCollection;
 import com.sdss.access.DocumentCollectionRepository;
 import com.sdss.access.PrincipalType;
 import com.sdss.audit.AuditService;
-import com.sdss.integration.webhook.WebhookSecretCrypto;
+import com.sdss.notification.WebhookSecretCipher;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.AccessCaller;
 import com.sdss.notification.EmailSendResult;
@@ -67,7 +67,7 @@ public class SystemOnboardingService {
     private final EmailSender emailSender;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
-    private final WebhookSecretCrypto webhookSecretCrypto;
+    private final WebhookSecretCipher webhookSecretCrypto;
     private final long tokenExpirationHours;
     private final String frontendBaseUrl;
 
@@ -85,7 +85,7 @@ public class SystemOnboardingService {
             EmailSender emailSender,
             AccessPolicy accessPolicy,
             AuditService auditService,
-            WebhookSecretCrypto webhookSecretCrypto,
+            WebhookSecretCipher webhookSecretCrypto,
             @Value("${sdss.auth.token-expiration-hours:24}") long tokenExpirationHours,
             @Value("${sdss.frontend.base-url:http://localhost:5173}") String frontendBaseUrl
     ) {

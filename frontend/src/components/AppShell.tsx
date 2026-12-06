@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
+  ClipboardText,
   FileText,
+  Heartbeat,
   House,
   Key,
   List,
   Moon,
   PlugsConnected,
-  ShieldCheck,
   ShieldWarning,
   SignOut,
   Sun,
@@ -20,6 +21,7 @@ import { canManageAccess, canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { ShellBackdropArtwork } from './AdminVisuals';
+import { BrandLogo } from './BrandLogo';
 
 interface AppShellProps {
   title: string;
@@ -66,6 +68,8 @@ export function AppShell({
     { to: '/access', label: 'Access & Grants', icon: Key, visible: canManageAccess(user) },
     { to: '/systems', label: 'Systems & API Keys', icon: PlugsConnected, visible: canManageAccess(user) },
     { to: '/admin/security', label: 'Quarantine Monitor', icon: ShieldWarning, visible: isAdmin },
+    { to: '/admin/audit', label: 'Audit Logs', icon: ClipboardText, visible: isAdmin },
+    { to: '/admin/health', label: 'Health & Retries', icon: Heartbeat, visible: isAdmin },
   ].filter((item) => item.visible);
 
   const initials = getInitials(user?.name);
@@ -155,26 +159,12 @@ export function AppShell({
           <div className="flex items-center justify-between gap-2 px-1">
             <Link
               to="/"
-              className={`group inline-flex items-center gap-2.5 no-underline ${
-                dark ? 'text-white' : 'text-[#0f172a]'
-              }`}
+              className="group inline-flex items-center no-underline"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/35 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#1d4ed8] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-4px_rgba(37,99,235,0.55)] transition-transform duration-150 group-hover:-translate-y-0.5">
-                <ShieldCheck size={18} weight="bold" aria-hidden="true" />
-              </span>
-              <div>
-                <span className="block text-sm font-extrabold tracking-tight leading-none">
-                  SDSS
-                </span>
-                <span
-                  className={`mt-1 flex items-center gap-1.5 text-[11px] font-semibold ${
-                    dark ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-[#3b82f6] to-[#ec4899]" />
-                  {isAdmin || canManagePeople(user) ? 'Control Console' : 'Document Vault'}
-                </span>
-              </div>
+              <BrandLogo
+                dark={dark}
+                subtitle={isAdmin || canManagePeople(user) ? 'Control Console' : 'Document Library'}
+              />
             </Link>
 
             <Link
@@ -296,14 +286,9 @@ export function AppShell({
         >
           <Link
             to="/"
-            className={`inline-flex items-center gap-2 no-underline ${
-              dark ? 'text-white' : 'text-[#0f172a]'
-            }`}
+            className="inline-flex items-center no-underline"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white">
-              <ShieldCheck size={17} weight="bold" />
-            </span>
-            <span className="text-sm font-extrabold tracking-tight">SDSS</span>
+            <BrandLogo dark={dark} size="sm" subtitle="" />
           </Link>
           <div className="flex items-center gap-2">
             <button

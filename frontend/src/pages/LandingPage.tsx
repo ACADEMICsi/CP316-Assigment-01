@@ -16,6 +16,7 @@ import {
 } from '@phosphor-icons/react';
 import { canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
+import { BrandLogo } from '../components/BrandLogo';
 import { Reveal } from '../components/Reveal';
 
 interface DepartmentAccessRow {
@@ -176,12 +177,9 @@ export function LandingPage() {
         <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between px-6 lg:px-8">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 text-[#0f172a] no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
+            className="inline-flex items-center no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-[#1e293b] to-[#090d16] text-white shadow-sm ring-1 ring-slate-900/15">
-              <ShieldCheck size={18} weight="regular" aria-hidden="true" />
-            </span>
-            <span className="text-sm font-bold tracking-tight">SDSS</span>
+            <BrandLogo size="sm" subtitle="Document Library" />
           </Link>
 
           <nav aria-label="Primary" className="hidden md:flex items-center gap-8">
@@ -681,8 +679,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="mt-10 border-t border-slate-200 pt-6 text-xs text-[#64748b]">
-            SDSS - Secure Document Submission System
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-[#64748b]">
+            <BrandLogo size="sm" subtitle="Secure Document Submission System" />
+            <span>Controlled document intake, verification, and auditability.</span>
           </div>
         </div>
       </footer>

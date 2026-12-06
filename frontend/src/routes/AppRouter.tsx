@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { canManageAccess, canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 import { AccessControlPage } from '../pages/AccessControlPage';
+import { AdminAuditLogsPage } from '../pages/AdminAuditLogsPage';
+import { AdminHealthPage } from '../pages/AdminHealthPage';
 import { AdminSecurityPage } from '../pages/AdminSecurityPage';
 import { AdminUsersPage } from '../pages/AdminUsersPage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -140,6 +142,22 @@ export function AppRouter() {
           element={
             <RequireAuth adminOnly>
               <AdminSecurityPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin/audit"
+          element={
+            <RequireAuth adminOnly>
+              <AdminAuditLogsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin/health"
+          element={
+            <RequireAuth adminOnly>
+              <AdminHealthPage />
             </RequireAuth>
           }
         />

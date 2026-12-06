@@ -48,6 +48,8 @@ export interface DocumentRecord {
   storageZone: StorageZone;
   downloadable: boolean;
   linkCount: number;
+  notificationStatus?: 'SENT' | 'FAILED' | null;
+  notificationSentAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

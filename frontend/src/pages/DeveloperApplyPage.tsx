@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle, Code, ShieldCheck } from '@phosphor-icons/react';
+import { ArrowLeft, CheckCircle, Code } from '@phosphor-icons/react';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   applyAsDeveloper,
   getPublicDeveloperOptions,
@@ -85,11 +86,8 @@ export function DeveloperApplyPage() {
     <div className="min-h-[100dvh] bg-[#fafafa] text-[#0f172a]">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="inline-flex items-center gap-2.5 no-underline text-[#0f172a]">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0f172a] text-white">
-              <ShieldCheck size={17} weight="bold" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight">SDSS Developers</span>
+          <Link to="/" className="inline-flex items-center no-underline">
+            <BrandLogo size="sm" subtitle="Developers" />
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <Link

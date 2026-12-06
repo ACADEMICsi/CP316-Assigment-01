@@ -12,7 +12,8 @@ Component-Based Software Engineering (CBSE) project — **central document libra
 | **Sprint 3 — Intake** | Document upload, validation, quarantine, ClamAV scanning, rejection and pending-scan handling | Implemented |
 | **Sprint 4 — Library** | SeaweedFS storage, Tika extraction, Tesseract OCR fallback, permission-filtered search, download, and document links | Implemented |
 | **Sprint 5 — Notifications & Webhooks** | ntfy lifecycle notifications, signed HMAC-SHA256 webhooks to the submitting API client, encrypted webhook secrets, delivery history, and admin/developer delivery views | Implemented; live Docker evidence pending |
-| **Next Sprints** | Health monitoring, audit log UI, delivery retries, final report and demo evidence | Planned |
+| **Sprint 6 — Operate** | Admin Audit Logs API & UI (`/admin/audit`), live 6-component Health probes (`/api/v1/health/components`, `/admin/health`), automatic 3x webhook retries, Admin single & batch retry queues (scans, extractions, notifications), Crimson brand logo/favicon, and processing timeline fixes | Implemented; live Docker evidence pending |
+| **Sprint 7 — Finalize** | End-to-end live demo screenshots, final IEEE/CBSE report, presentation slides | Next |
 
 ---
 
@@ -85,8 +86,13 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to `http://localhost:8080`.
 | `POST` | `/documents/{id}/extract` | Document owner or permitted reader | Retry text extraction for an accepted document |
 | `GET` | `/documents/{id}/links` | Permitted document reader | List links to external business records |
 | `GET` | `/notifications/deliveries` | `ADMIN` only | Recent ntfy and webhook delivery status |
+| `POST` | `/notifications/deliveries/{id}/retry`, `/notifications/deliveries/retry-failed` | `ADMIN` only | Retry individual or all failed ntfy/webhook deliveries |
+| `GET` | `/documents/pending-extraction` | `ADMIN` only | List accepted documents awaiting text extraction retry |
+| `POST` | `/documents/retry-pending-scans`, `/documents/retry-pending-extractions` | `ADMIN` only | Batch retry ClamAV scans or Tika/Tesseract extractions |
 | `GET` | `/developer/deliveries` | Signed-in developer | Webhook deliveries for the developer’s own API clients |
-| `GET` | `/health` | Public | Backend liveness check |
+| `GET` | `/audit-logs`, `/audit-logs/actions` | `ADMIN` only | Filterable audit trail and distinct action list |
+| `GET` | `/health` | Public | Minimal backend liveness check |
+| `GET` | `/health/components` | `ADMIN` only | Live health probes for all 6 reused services + retry queue counts |
 
 When an API client is activated with a webhook URL, SDSS returns its `whsec_...` signing secret once. The secret is encrypted at rest; configure `WEBHOOK_ENCRYPTION_KEY` in `infra/.env`. Webhook payloads contain document metadata only, never file content or extracted text.
 

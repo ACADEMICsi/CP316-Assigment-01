@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle, ShieldCheck } from '@phosphor-icons/react';
+import { ArrowLeft, CheckCircle } from '@phosphor-icons/react';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthSplitLayoutProps {
   title: string;
@@ -45,9 +46,8 @@ export function AuthSplitLayout({
           }}
         />
 
-        <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-slate-300">
-          <ShieldCheck size={16} className="text-[#60a5fa]" aria-hidden="true" />
-          <span>Zero-Trust Document Perimeter</span>
+        <div className="relative z-10">
+          <BrandLogo dark size="sm" subtitle="Zero-Trust Document Perimeter" />
         </div>
 
         {/* CleanShot-bordered photo showcase */}
@@ -95,12 +95,9 @@ export function AuthSplitLayout({
         <header className="relative z-10 flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 text-[#0f172a] no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
+            className="inline-flex items-center no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-[#1e293b] to-[#090d16] text-white shadow-sm">
-              <ShieldCheck size={18} weight="regular" aria-hidden="true" />
-            </span>
-            <span className="text-sm font-bold tracking-tight">SDSS</span>
+            <BrandLogo size="sm" subtitle="Document Library" />
           </Link>
           <Link
             to="/"
