@@ -1,5 +1,6 @@
 package com.sdss.integration.storage;
 
+import org.springframework.context.annotation.Profile;
 import com.sdss.common.error.ApiException;
 import com.sdss.document.port.FileStorage;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
 @Component
+@Profile("test")
 public class LocalFileStorageAdapter implements FileStorage {
 
     private static final String QUARANTINE_PREFIX = "quarantine/";
@@ -27,22 +29,26 @@ public class LocalFileStorageAdapter implements FileStorage {
 
     public LocalFileStorageAdapter(
             @Value("${sdss.storage.quarantine-dir:../quarantine}") String quarantineDir,
-            @Value("${sdss.storage.uploads-dir:../uploads}") String uploadsDir
-    ) {
+            @Value("${sdss.storage.uploads-dir:../uploads}") String uploadsDir) {
         this.quarantineRoot = Path.of(quarantineDir).toAbsolutePath().normalize();
         this.uploadsRoot = Path.of(uploadsDir).toAbsolutePath().normalize();
     }
 
     @Override
-    public String storeInQuarantine(InputStream data, String normalizedExtension) {
+    public String storeInQuarantine(
+            InputStream data,
+            String normalizedExtension,
+            String collectionCode,
+            UUID documentId) {
         try {
             Files.createDirectories(quarantineRoot);
-            String uuidFilename = UUID.randomUUID() + "." + normalizedExtension;
+            String uuidFilename = documentId + "." + normalizedExtension;
             Path target = resolveUnder(quarantineRoot, uuidFilename);
             Files.copy(data, target, StandardCopyOption.REPLACE_EXISTING);
             return QUARANTINE_PREFIX + uuidFilename;
         } catch (IOException ex) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Storage service could not stage file in quarantine");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Storage service could not stage file in quarantine");
         }
     }
 

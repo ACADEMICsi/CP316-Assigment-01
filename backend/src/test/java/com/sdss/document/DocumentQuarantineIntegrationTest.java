@@ -1,5 +1,9 @@
 package com.sdss.document;
 
+import com.sdss.common.error.ApiException;
+import com.sdss.integration.storage.LocalFileStorageAdapter;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sdss.document.port.ScanResult;
@@ -42,338 +46,388 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class DocumentQuarantineIntegrationTest {
 
-    private static final String ADMIN_EMAIL = "admin@sdss.test";
-    private static final String ADMIN_PASSWORD = "initial admin passphrase for tests";
+        private static final String ADMIN_EMAIL = "admin@sdss.test";
+        private static final String ADMIN_PASSWORD = "initial admin passphrase for tests";
 
-    @Autowired
-    private MockMvc mockMvc;
+        @Autowired
+        private MockMvc mockMvc;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+        @Autowired
+        private ObjectMapper objectMapper;
 
-    @Autowired
-    private DocumentRepository documentRepository;
+        @Autowired
+        private DocumentRepository documentRepository;
 
-    @Autowired
-    private AuthRateLimiter authRateLimiter;
+        @Autowired
+        private AuthRateLimiter authRateLimiter;
 
-    @MockitoBean
-    private VirusScanner virusScanner;
+        @MockitoBean
+        private VirusScanner virusScanner;
 
-    @MockitoBean
-    private TextExtractor textExtractor;
+        @MockitoBean
+        private TextExtractor textExtractor;
 
-    @MockitoBean
-    private OcrExtractor ocrExtractor;
+        @MockitoBean
+        private OcrExtractor ocrExtractor;
 
-    private String adminToken;
-    private String staffToken;
+        @MockitoSpyBean
+        private LocalFileStorageAdapter fileStorage;
 
-    @BeforeEach
-    void setUp() throws Exception {
-        authRateLimiter.resetAll();
-        adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
-        staffToken = createAndActivateStaffUser();
-    }
+        private String adminToken;
+        private String staffToken;
 
-    @Test
-    void cleanUploadIsPromotedAndDownloadable() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean: no threats"));
+        @BeforeEach
+        void setUp() throws Exception {
+                authRateLimiter.resetAll();
+                adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+                staffToken = createAndActivateStaffUser();
+        }
 
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "tender-summary.txt",
-                "text/plain",
-                "Construction tender scope summary".getBytes(StandardCharsets.UTF_8)
-        );
+        @Test
+        void cleanUploadIsPromotedAndDownloadable() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean: no threats"));
 
-        MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
-                        .file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.scanStatus").value("CLEAN"))
-                .andExpect(jsonPath("$.storageZone").value("CLEAN_VAULT"))
-                .andExpect(jsonPath("$.downloadable").value(true))
-                .andReturn();
+                MockMultipartFile file = new MockMultipartFile(
+                                "file",
+                                "tender-summary.txt",
+                                "text/plain",
+                                "Construction tender scope summary".getBytes(StandardCharsets.UTF_8));
 
-        UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString()).get("id").asText());
+                MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
+                                .file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                                .andExpect(jsonPath("$.scanStatus").value("CLEAN"))
+                                .andExpect(jsonPath("$.storageZone").value("CLEAN_VAULT"))
+                                .andExpect(jsonPath("$.downloadable").value(true))
+                                .andReturn();
 
-        mockMvc.perform(get("/api/v1/documents/" + id + "/file")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isOk())
-                .andExpect(content().string("Construction tender scope summary"));
-    }
+                UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                                .get("id").asText());
 
-    @Test
-    void docxUsesTikaAndExtractedTextCanBeSearched() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        Mockito.when(textExtractor.extract(any(), eq("application/vnd.openxmlformats-officedocument.wordprocessingml.document")))
-                .thenReturn("Supplier agreement reference NORTH-418");
-        MockMultipartFile file = new MockMultipartFile("file", "agreement.docx",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx-bytes".getBytes(StandardCharsets.UTF_8));
+                mockMvc.perform(get("/api/v1/documents/" + id + "/file")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isOk())
+                                .andExpect(content().string("Construction tender scope summary"));
+        }
 
-        MvcResult result = mockMvc.perform(multipart("/api/v1/documents").file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
-                .andExpect(jsonPath("$.extractedText").value("Supplier agreement reference NORTH-418"))
-                .andReturn();
-        UUID id = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+        @Test
+        void docxUsesTikaAndExtractedTextCanBeSearched() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                Mockito.when(textExtractor.extract(any(),
+                                eq("application/vnd.openxmlformats-officedocument.wordprocessingml.document")))
+                                .thenReturn("Supplier agreement reference NORTH-418");
+                MockMultipartFile file = new MockMultipartFile("file", "agreement.docx",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "docx-bytes".getBytes(StandardCharsets.UTF_8));
 
-        mockMvc.perform(get("/api/v1/documents").param("q", "north-418")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(id.toString()));
-    }
+                MvcResult result = mockMvc.perform(multipart("/api/v1/documents").file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
+                                .andExpect(jsonPath("$.extractedText").value("Supplier agreement reference NORTH-418"))
+                                .andReturn();
+                UUID id = UUID.fromString(
+                                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
 
-    @Test
-    void imageUsesTesseractOcr() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        Mockito.when(ocrExtractor.extractText(any(), eq("image/png"))).thenReturn("Scanned invoice INV-2087");
-        MockMultipartFile file = new MockMultipartFile("file", "invoice.png", "image/png", new byte[]{1, 2, 3});
+                mockMvc.perform(get("/api/v1/documents").param("q", "north-418")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$[0].id").value(id.toString()));
+        }
 
-        mockMvc.perform(multipart("/api/v1/documents").file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
-                .andExpect(jsonPath("$.extractedText").value("Scanned invoice INV-2087"));
-    }
+        @Test
+        void imageUsesTesseractOcr() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                Mockito.when(ocrExtractor.extractText(any(), eq("image/png"))).thenReturn("Scanned invoice INV-2087");
+                MockMultipartFile file = new MockMultipartFile("file", "invoice.png", "image/png",
+                                new byte[] { 1, 2, 3 });
 
-    @Test
-    void shortPdfTextFallsBackFromTikaToOcr() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        Mockito.when(textExtractor.extract(any(), eq("application/pdf"))).thenReturn("Short text");
-        Mockito.when(ocrExtractor.extractText(any(), eq("application/pdf"))).thenReturn("Scanned invoice INV-9912 with page text");
-        MockMultipartFile file = new MockMultipartFile("file", "scan.pdf", "application/pdf", "%PDF-sample".getBytes(StandardCharsets.UTF_8));
+                mockMvc.perform(multipart("/api/v1/documents").file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
+                                .andExpect(jsonPath("$.extractedText").value("Scanned invoice INV-2087"));
+        }
 
-        mockMvc.perform(multipart("/api/v1/documents").file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
-                .andExpect(jsonPath("$.extractedText").value("Scanned invoice INV-9912 with page text"));
-    }
+        @Test
+        void shortPdfTextFallsBackFromTikaToOcr() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                Mockito.when(textExtractor.extract(any(), eq("application/pdf"))).thenReturn("Short text");
+                Mockito.when(ocrExtractor.extractText(any(), eq("application/pdf")))
+                                .thenReturn("Scanned invoice INV-9912 with page text");
+                MockMultipartFile file = new MockMultipartFile("file", "scan.pdf", "application/pdf",
+                                "%PDF-sample".getBytes(StandardCharsets.UTF_8));
 
-    @Test
-    void tikaFailureKeepsCleanUploadAcceptedAndMarksExtractionPending() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        Mockito.when(textExtractor.extract(any(), anyString())).thenThrow(new IllegalStateException("Tika unavailable"));
-        MockMultipartFile file = new MockMultipartFile("file", "agreement.txt", "text/plain", "record text".getBytes(StandardCharsets.UTF_8));
+                mockMvc.perform(multipart("/api/v1/documents").file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.extractionMethod").value("TESSERACT_OCR"))
+                                .andExpect(jsonPath("$.extractedText")
+                                                .value("Scanned invoice INV-9912 with page text"));
+        }
 
-        mockMvc.perform(multipart("/api/v1/documents").file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.extractionMethod").value("PENDING"));
-    }
+        @Test
+        void tikaFailureKeepsCleanUploadAcceptedAndMarksExtractionPending() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                Mockito.when(textExtractor.extract(any(), anyString()))
+                                .thenThrow(new IllegalStateException("Tika unavailable"));
+                MockMultipartFile file = new MockMultipartFile("file", "agreement.txt", "text/plain",
+                                "record text".getBytes(StandardCharsets.UTF_8));
 
-    @Test
-    void pendingExtractionCanBeRetriedByTheDocumentOwner() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        Mockito.when(textExtractor.extract(any(), eq("text/plain")))
-                .thenThrow(new IllegalStateException("Tika unavailable"))
-                .thenReturn("The Tika service is back and this record is searchable");
-        MockMultipartFile file = new MockMultipartFile("file", "retry.txt", "text/plain", "record text".getBytes(StandardCharsets.UTF_8));
+                mockMvc.perform(multipart("/api/v1/documents").file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                                .andExpect(jsonPath("$.extractionMethod").value("PENDING"));
+        }
 
-        MvcResult upload = mockMvc.perform(multipart("/api/v1/documents").file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.extractionMethod").value("PENDING"))
-                .andReturn();
-        UUID id = UUID.fromString(objectMapper.readTree(upload.getResponse().getContentAsString()).get("id").asText());
+        @Test
+        void pendingExtractionCanBeRetriedByTheDocumentOwner() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                Mockito.when(textExtractor.extract(any(), eq("text/plain")))
+                                .thenThrow(new IllegalStateException("Tika unavailable"))
+                                .thenReturn("The Tika service is back and this record is searchable");
+                MockMultipartFile file = new MockMultipartFile("file", "retry.txt", "text/plain",
+                                "record text".getBytes(StandardCharsets.UTF_8));
 
-        mockMvc.perform(post("/api/v1/documents/" + id + "/extract")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
-                .andExpect(jsonPath("$.extractedText").value("The Tika service is back and this record is searchable"));
-    }
+                MvcResult upload = mockMvc.perform(multipart("/api/v1/documents").file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.extractionMethod").value("PENDING"))
+                                .andReturn();
+                UUID id = UUID.fromString(
+                                objectMapper.readTree(upload.getResponse().getContentAsString()).get("id").asText());
 
-    @Test
-    void t2InfectedFileIsRejectedAndDeletedFromDisk() throws Exception {
-        Mockito.when(virusScanner.scan(any()))
-                .thenReturn(ScanResult.infected("Eicar-Signature", "Malware signature detected: Eicar-Signature"));
+                mockMvc.perform(post("/api/v1/documents/" + id + "/extract")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                                .andExpect(jsonPath("$.extractionMethod").value("TIKA"))
+                                .andExpect(jsonPath("$.extractedText")
+                                                .value("The Tika service is back and this record is searchable"));
+        }
 
-        MockMultipartFile eicar = new MockMultipartFile(
-                "file",
-                "eicar.txt",
-                "text/plain",
-                "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*".getBytes(StandardCharsets.US_ASCII)
-        );
+        @Test
+        void t2InfectedFileIsRejectedAndDeletedFromDisk() throws Exception {
+                Mockito.when(virusScanner.scan(any()))
+                                .thenReturn(ScanResult.infected("Eicar-Signature",
+                                                "Malware signature detected: Eicar-Signature"));
 
-        MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
-                        .file(eicar)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("REJECTED"))
-                .andExpect(jsonPath("$.scanStatus").value("INFECTED"))
-                .andExpect(jsonPath("$.storageZone").value("PURGED"))
-                .andExpect(jsonPath("$.downloadable").value(false))
-                .andReturn();
+                MockMultipartFile eicar = new MockMultipartFile(
+                                "file",
+                                "eicar.txt",
+                                "text/plain",
+                                "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+                                                .getBytes(StandardCharsets.US_ASCII));
 
-        UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString()).get("id").asText());
-        Document persisted = documentRepository.findById(id).orElseThrow();
-        assertThat(persisted.getStoredPath()).isNull();
+                MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
+                                .file(eicar)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.status").value("REJECTED"))
+                                .andExpect(jsonPath("$.scanStatus").value("INFECTED"))
+                                .andExpect(jsonPath("$.storageZone").value("PURGED"))
+                                .andExpect(jsonPath("$.downloadable").value(false))
+                                .andReturn();
 
-        mockMvc.perform(get("/api/v1/documents/" + id + "/file")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isConflict());
-    }
+                UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                                .get("id").asText());
+                Document persisted = documentRepository.findById(id).orElseThrow();
+                assertThat(persisted.getStoredPath()).isNull();
 
-    @Test
-    void t3ScannerUnavailableHoldsInQuarantineBlocksDownloadAndAllowsAdminRescan() throws Exception {
-        Mockito.when(virusScanner.scan(any()))
-                .thenReturn(ScanResult.unavailable("ClamAV daemon unreachable"));
+                mockMvc.perform(get("/api/v1/documents/" + id + "/file")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isConflict());
+        }
 
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "site-blueprint.pdf",
-                "application/pdf",
-                "%PDF-1.4 sample content".getBytes(StandardCharsets.UTF_8)
-        );
+        @Test
+        void t3ScannerUnavailableHoldsInQuarantineBlocksDownloadAndAllowsAdminRescan() throws Exception {
+                Mockito.when(virusScanner.scan(any()))
+                                .thenReturn(ScanResult.unavailable("ClamAV daemon unreachable"));
 
-        MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
-                        .file(file)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("PENDING_SCAN"))
-                .andExpect(jsonPath("$.scanStatus").value("SCANNER_UNAVAILABLE"))
-                .andExpect(jsonPath("$.storageZone").value("QUARANTINE"))
-                .andExpect(jsonPath("$.downloadable").value(false))
-                .andReturn();
+                MockMultipartFile file = new MockMultipartFile(
+                                "file",
+                                "site-blueprint.pdf",
+                                "application/pdf",
+                                "%PDF-1.4 sample content".getBytes(StandardCharsets.UTF_8));
 
-        UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString()).get("id").asText());
-        Document quarantined = documentRepository.findById(id).orElseThrow();
-        assertThat(quarantined.getStoredPath()).startsWith("quarantine/");
-        Path quarantineFile = Path.of(System.getProperty("java.io.tmpdir"), "sdss-test-quarantine")
-                .resolve(quarantined.getStoredPath().substring("quarantine/".length()));
-        assertThat(Files.exists(quarantineFile)).isTrue();
+                MvcResult uploadResult = mockMvc.perform(multipart("/api/v1/documents")
+                                .file(file)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.status").value("PENDING_SCAN"))
+                                .andExpect(jsonPath("$.scanStatus").value("SCANNER_UNAVAILABLE"))
+                                .andExpect(jsonPath("$.storageZone").value("QUARANTINE"))
+                                .andExpect(jsonPath("$.downloadable").value(false))
+                                .andReturn();
 
-        // Download blocked while PENDING_SCAN
-        mockMvc.perform(get("/api/v1/documents/" + id + "/file")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isConflict());
+                UUID id = UUID.fromString(objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                                .get("id").asText());
+                Document quarantined = documentRepository.findById(id).orElseThrow();
+                assertThat(quarantined.getStoredPath()).startsWith("quarantine/");
+                Path quarantineFile = Path.of(System.getProperty("java.io.tmpdir"), "sdss-test-quarantine")
+                                .resolve(quarantined.getStoredPath().substring("quarantine/".length()));
+                assertThat(Files.exists(quarantineFile)).isTrue();
 
-        // ClamAV recovers -> Admin triggers rescan -> ACCEPTED (text redacted for ungranted Admin per ACCESS.md Rule 2)
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean after retry"));
-        mockMvc.perform(post("/api/v1/documents/" + id + "/rescan")
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.storageZone").value("CLEAN_VAULT"))
-                .andExpect(jsonPath("$.extractedText").isEmpty());
+                // Download blocked while PENDING_SCAN
+                mockMvc.perform(get("/api/v1/documents/" + id + "/file")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isConflict());
 
-        // Permitted uploader can now download the verified ACCEPTED file
-        mockMvc.perform(get("/api/v1/documents/" + id + "/file")
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isOk());
-    }
+                // ClamAV recovers -> Admin triggers rescan -> ACCEPTED (text redacted for
+                // ungranted Admin per ACCESS.md Rule 2)
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean after retry"));
+                mockMvc.perform(post("/api/v1/documents/" + id + "/rescan")
+                                .header("Authorization", "Bearer " + adminToken))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                                .andExpect(jsonPath("$.storageZone").value("CLEAN_VAULT"))
+                                .andExpect(jsonPath("$.extractedText").isEmpty());
 
-    @Test
-    void unsupportedExtensionReturns400AndOversizedReturns413() throws Exception {
-        MockMultipartFile exeFile = new MockMultipartFile(
-                "file",
-                "payload.exe",
-                "application/octet-stream",
-                "MZ".getBytes(StandardCharsets.US_ASCII)
-        );
+                // Permitted uploader can now download the verified ACCEPTED file
+                mockMvc.perform(get("/api/v1/documents/" + id + "/file")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isOk());
+        }
 
-        mockMvc.perform(multipart("/api/v1/documents")
-                        .file(exeFile)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isBadRequest());
+        @Test
+        void unsupportedExtensionReturns400AndOversizedReturns413() throws Exception {
+                MockMultipartFile exeFile = new MockMultipartFile(
+                                "file",
+                                "payload.exe",
+                                "application/octet-stream",
+                                "MZ".getBytes(StandardCharsets.US_ASCII));
 
-        byte[] oversized = new byte[10 * 1024 * 1024 + 1024];
-        MockMultipartFile hugePdf = new MockMultipartFile(
-                "file",
-                "oversized.pdf",
-                "application/pdf",
-                oversized
-        );
+                mockMvc.perform(multipart("/api/v1/documents")
+                                .file(exeFile)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isBadRequest());
 
-        mockMvc.perform(multipart("/api/v1/documents")
-                        .file(hugePdf)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isPayloadTooLarge());
-    }
+                byte[] oversized = new byte[10 * 1024 * 1024 + 1024];
+                MockMultipartFile hugePdf = new MockMultipartFile(
+                                "file",
+                                "oversized.pdf",
+                                "application/pdf",
+                                oversized);
 
-    @Test
-    void staffCannotInspectOrDownloadAnotherUsersDocument() throws Exception {
-        Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
-        String hrToken = createAndActivateStaffUser("HR", "OFFICER");
-        MockMultipartFile hrFile = new MockMultipartFile(
-                "file",
-                "hr-letter.txt",
-                "text/plain",
-                "confidential".getBytes(StandardCharsets.UTF_8)
-        );
+                mockMvc.perform(multipart("/api/v1/documents")
+                                .file(hugePdf)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isPayloadTooLarge());
+        }
 
-        MvcResult result = mockMvc.perform(multipart("/api/v1/documents")
-                        .file(hrFile)
-                        .param("collectionCode", "EMPLOYEE_FILES")
-                        .header("Authorization", "Bearer " + hrToken))
-                .andExpect(status().isCreated())
-                .andReturn();
+        @Test
+        void staffCannotInspectOrDownloadAnotherUsersDocument() throws Exception {
+                Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+                String hrToken = createAndActivateStaffUser("HR", "OFFICER");
+                MockMultipartFile hrFile = new MockMultipartFile(
+                                "file",
+                                "hr-letter.txt",
+                                "text/plain",
+                                "confidential".getBytes(StandardCharsets.UTF_8));
 
-        UUID hrDocId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+                MvcResult result = mockMvc.perform(multipart("/api/v1/documents")
+                                .file(hrFile)
+                                .param("collectionCode", "EMPLOYEE_FILES")
+                                .header("Authorization", "Bearer " + hrToken))
+                                .andExpect(status().isCreated())
+                                .andReturn();
 
-        // Construction officer cannot read HR's Employee Files document -> 404
-        mockMvc.perform(get("/api/v1/documents/" + hrDocId)
-                        .header("Authorization", "Bearer " + staffToken))
-                .andExpect(status().isNotFound());
+                UUID hrDocId = UUID.fromString(
+                                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
 
-        // System Admin without an explicit grant also gets 404 (ACCESS.md Rule 2)
-        mockMvc.perform(get("/api/v1/documents/" + hrDocId)
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isNotFound());
-    }
+                // Construction officer cannot read HR's Employee Files document -> 404
+                mockMvc.perform(get("/api/v1/documents/" + hrDocId)
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isNotFound());
 
-    private String createAndActivateStaffUser() throws Exception {
-        return createAndActivateStaffUser("CONSTRUCTION", "OFFICER");
-    }
+                // System Admin without an explicit grant also gets 404 (ACCESS.md Rule 2)
+                mockMvc.perform(get("/api/v1/documents/" + hrDocId)
+                                .header("Authorization", "Bearer " + adminToken))
+                                .andExpect(status().isNotFound());
+        }
 
-    private String createAndActivateStaffUser(String departmentCode, String position) throws Exception {
-        String email = "staff.doc+" + UUID.randomUUID() + "@buildco.test";
-        MvcResult inviteRes = mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Tariq Mansoor",
-                                "email", email,
-                                "departmentCode", departmentCode,
-                                "position", position
-                        ))))
-                .andExpect(status().isCreated())
-                .andReturn();
+        @Test
+        void t8StorageUnavailableReturns503AndDoesNotPersistDocument()
+                        throws Exception {
 
-        String actionUrl = objectMapper.readTree(inviteRes.getResponse().getContentAsString()).get("actionUrl").asText();
-        String setupToken = actionUrl.substring(actionUrl.indexOf("token=") + 6);
-        String pass = "concrete blueprint timber arch";
+                long documentsBefore = documentRepository.count();
 
-        mockMvc.perform(post("/api/v1/auth/setup-password")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "token", setupToken,
-                                "password", pass,
-                                "confirmPassword", pass
-                        ))))
-                .andExpect(status().isOk());
+                Mockito.doThrow(new ApiException(
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                "Document storage is currently unavailable. Please try again later.")).when(fileStorage)
+                                .storeInQuarantine(
+                                                any(),
+                                                anyString(),
+                                                anyString(),
+                                                any(UUID.class));
 
-        return login(email, pass);
-    }
+                MockMultipartFile file = new MockMultipartFile(
+                                "file",
+                                "storage-failure.pdf",
+                                "application/pdf",
+                                "%PDF-1.4 storage failure test"
+                                                .getBytes(StandardCharsets.UTF_8));
 
-    private String login(String email, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", email,
-                                "password", password
-                        ))))
-                .andExpect(status().isOk())
-                .andReturn();
-        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        return json.get("accessToken").asText();
-    }
+                mockMvc.perform(multipart("/api/v1/documents")
+                                .file(file)
+                                .param("collectionCode", "PROJECT_SITE_DOCS")
+                                .header("Authorization", "Bearer " + staffToken))
+                                .andExpect(status().isServiceUnavailable())
+                                .andExpect(jsonPath("$.message").value(
+                                                "Document storage is currently unavailable. Please try again later."));
+
+                assertThat(documentRepository.count())
+                                .isEqualTo(documentsBefore);
+
+                Mockito.verifyNoInteractions(virusScanner);
+        }
+
+        private String createAndActivateStaffUser() throws Exception {
+                return createAndActivateStaffUser("CONSTRUCTION", "OFFICER");
+        }
+
+        private String createAndActivateStaffUser(String departmentCode, String position) throws Exception {
+                String email = "staff.doc+" + UUID.randomUUID() + "@buildco.test";
+                MvcResult inviteRes = mockMvc.perform(post("/api/v1/users")
+                                .header("Authorization", "Bearer " + adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "name", "Tariq Mansoor",
+                                                "email", email,
+                                                "departmentCode", departmentCode,
+                                                "position", position))))
+                                .andExpect(status().isCreated())
+                                .andReturn();
+
+                String actionUrl = objectMapper.readTree(inviteRes.getResponse().getContentAsString()).get("actionUrl")
+                                .asText();
+                String setupToken = actionUrl.substring(actionUrl.indexOf("token=") + 6);
+                String pass = "concrete blueprint timber arch";
+
+                mockMvc.perform(post("/api/v1/auth/setup-password")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "token", setupToken,
+                                                "password", pass,
+                                                "confirmPassword", pass))))
+                                .andExpect(status().isOk());
+
+                return login(email, pass);
+        }
+
+        private String login(String email, String password) throws Exception {
+                MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "email", email,
+                                                "password", password))))
+                                .andExpect(status().isOk())
+                                .andReturn();
+                JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+                return json.get("accessToken").asText();
+        }
 }

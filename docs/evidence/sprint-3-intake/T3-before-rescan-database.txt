@@ -1,0 +1,7 @@
+     original_file_name     |    status    |     scan_status     |                                  stored_path                                  | extraction_method 
+----------------------------+--------------+---------------------+-------------------------------------------------------------------------------+-------------------
+ majuto.pdf                 | ACCEPTED     | CLEAN               | clean/PROJECT_SITE_DOCS/2026/12/828c9db7-06c2-4cc9-a4ab-940f59f967d7.pdf      | TIKA
+ T2-eicar-test.txt          | REJECTED     | INFECTED            | NULL                                                                          | NULL
+ T3-scanner-unavailable.txt | PENDING_SCAN | SCANNER_UNAVAILABLE | quarantine/PROJECT_SITE_DOCS/2026/12/421f9c8f-2e44-4a5a-8124-f9287dc67adb.txt | NULL
+(3 rows)
+

@@ -1,0 +1,5 @@
+ original_file_name |  status  | scan_status |                               stored_path                                | extraction_method 
+--------------------+----------+-------------+--------------------------------------------------------------------------+-------------------
+ majuto.pdf         | ACCEPTED | CLEAN       | clean/PROJECT_SITE_DOCS/2026/12/828c9db7-06c2-4cc9-a4ab-940f59f967d7.pdf | TIKA
+(1 row)
+
