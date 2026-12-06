@@ -158,10 +158,11 @@ public class DocumentService {
 
             return toResponse(doc, humanOwner, caller.apiClientName(), targetCollection, false);
         } catch (RuntimeException ex) {
-            if (ex instanceof ApiException) {
-                throw ex;
+            try {
+                fileStorage.deleteIfExists(quarantinePath);
+            } catch (RuntimeException cleanupFailure) {
+                ex.addSuppressed(cleanupFailure);
             }
-            fileStorage.deleteIfExists(quarantinePath);
             throw ex;
         }
     }

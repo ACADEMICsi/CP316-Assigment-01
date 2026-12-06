@@ -9,6 +9,7 @@ import {
   MagnifyingGlass,
 } from "@phosphor-icons/react";
 
+import { listCollections, type CollectionSummary } from "../api/access";
 import { ApiError } from "../api/client";
 
 import {
@@ -49,13 +50,15 @@ export function DocumentsPage() {
   const isAdmin = user?.role === "ADMIN";
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rescanningId, setRescanningId] = useState<string | null>(null);
 
-  // Search and filters
+  // Search and filters (delegated to backend SQL-enforced AccessPolicy query)
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [collectionFilter, setCollectionFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<DocumentStatus | "">("");
 
@@ -63,13 +66,50 @@ export function DocumentsPage() {
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
 
-  // Load documents from the backend
+  // Debounce search text before querying the backend
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // Load accessible collections once for filter options and MANAGE rescan permissions
+  useEffect(() => {
+    let active = true;
+    listCollections()
+      .then((rows) => {
+        if (active) setCollections(rows);
+      })
+      .catch(() => {
+        // Collection filter falls back to collections present in returned documents
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const managedCollectionCodes = useMemo(() => {
+    const codes = new Set<string>();
+    collections.forEach((col) => {
+      if (col.callerPermissions.includes("MANAGE")) {
+        codes.add(col.code);
+      }
+    });
+    return codes;
+  }, [collections]);
+
+  // Load documents from the backend with SQL-level filtering
   const loadDocuments = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const rows = await listDocuments();
+      const rows = await listDocuments({
+        q: debouncedSearch || undefined,
+        collection: collectionFilter || undefined,
+        status: statusFilter || undefined,
+      });
       setDocuments(rows);
     } catch (err: unknown) {
       setError(
@@ -78,15 +118,21 @@ export function DocumentsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [debouncedSearch, collectionFilter, statusFilter]);
 
   useEffect(() => {
     void loadDocuments();
   }, [loadDocuments]);
 
-  // Collections available within the user's document list
+  // Collections available to the user
   const collectionOptions = useMemo(() => {
     const options = new Map<string, string>();
+
+    collections.forEach((col) => {
+      if (col.callerPermissions.length > 0) {
+        options.set(col.code, col.name);
+      }
+    });
 
     documents.forEach((doc) => {
       if (doc.collectionCode) {
@@ -100,67 +146,29 @@ export function DocumentsPage() {
     return Array.from(options.entries()).sort((a, b) =>
       a[1].localeCompare(b[1]),
     );
-  }, [documents]);
+  }, [collections, documents]);
 
-  // Search, filter and sort documents
+  // Sort server-filtered documents
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    return [...documents].sort((a, b) => {
+      let comparison = 0;
 
-    return documents
-      .filter((doc) => {
-        if (statusFilter && doc.status !== statusFilter) {
-          return false;
-        }
+      if (sortKey === "createdAt") {
+        comparison =
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      } else if (sortKey === "sizeBytes") {
+        comparison = a.sizeBytes - b.sizeBytes;
+      } else if (sortKey === "originalFileName") {
+        comparison = (a.title || a.originalFileName).localeCompare(
+          b.title || b.originalFileName,
+        );
+      } else {
+        comparison = a.status.localeCompare(b.status);
+      }
 
-        if (collectionFilter && doc.collectionCode !== collectionFilter) {
-          return false;
-        }
-
-        if (q) {
-          const searchableFields = [
-            doc.originalFileName,
-            doc.referenceCode,
-            doc.extractedText,
-            doc.ownerName,
-            doc.title,
-            doc.collectionName,
-            doc.collectionCode,
-            doc.externalReference,
-            doc.documentType,
-            doc.checksum,
-            doc.apiClientName,
-          ];
-
-          const matches = searchableFields.some((value) =>
-            (value ?? "").toLowerCase().includes(q),
-          );
-
-          if (!matches) {
-            return false;
-          }
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        let comparison = 0;
-
-        if (sortKey === "createdAt") {
-          comparison =
-            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-        } else if (sortKey === "sizeBytes") {
-          comparison = a.sizeBytes - b.sizeBytes;
-        } else if (sortKey === "originalFileName") {
-          comparison = (a.title || a.originalFileName).localeCompare(
-            b.title || b.originalFileName,
-          );
-        } else {
-          comparison = a.status.localeCompare(b.status);
-        }
-
-        return sortAsc ? comparison : -comparison;
-      });
-  }, [documents, search, statusFilter, collectionFilter, sortKey, sortAsc]);
+      return sortAsc ? comparison : -comparison;
+    });
+  }, [documents, sortKey, sortAsc]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -374,7 +382,7 @@ export function DocumentsPage() {
 
             {!loading && !error && (
               <p className={`text-xs ${mutedClass}`}>
-                Showing {filtered.length} of {documents.length} documents
+                Showing {filtered.length} document{filtered.length === 1 ? "" : "s"}
               </p>
             )}
           </div>
@@ -468,11 +476,9 @@ export function DocumentsPage() {
                       External reference
                     </th>
 
-                    {isAdmin && (
-                      <th scope="col" className="px-4 py-3.5">
-                        Owner
-                      </th>
-                    )}
+                    <th scope="col" className="px-4 py-3.5">
+                      Owner
+                    </th>
 
                     <th scope="col" className="px-4 py-3.5">
                       <button
@@ -592,11 +598,9 @@ export function DocumentsPage() {
                       </td>
 
                       {/* Owner */}
-                      {isAdmin && (
-                        <td className="px-4 py-4 text-xs">
-                          {doc.ownerName || doc.apiClientName || "—"}
-                        </td>
-                      )}
+                      <td className="px-4 py-4 text-xs">
+                        {doc.ownerName || doc.apiClientName || "—"}
+                      </td>
 
                       {/* File size */}
                       <td
@@ -632,8 +636,13 @@ export function DocumentsPage() {
                       {/* Document actions */}
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-end gap-2">
-                          {/* Admin rescan */}
-                          {isAdmin && doc.status === "PENDING_SCAN" && (
+                          {/* Admin or collection MANAGE holder rescan */}
+                          {(isAdmin ||
+                            (doc.collectionCode &&
+                              managedCollectionCodes.has(
+                                doc.collectionCode,
+                              ))) &&
+                            doc.status === "PENDING_SCAN" && (
                             <button
                               type="button"
                               disabled={rescanningId !== null}
