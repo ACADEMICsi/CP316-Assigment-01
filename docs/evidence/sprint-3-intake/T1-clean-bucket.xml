@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>clean</Name><Prefix></Prefix><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated><Contents><Key>PROJECT_SITE_DOCS/2026/12/828c9db7-06c2-4cc9-a4ab-940f59f967d7.pdf</Key><ETag>&#34;edc08404a62188e24cf87ae5c10adda6&#34;</ETag><Size>241070</Size><StorageClass>STANDARD</StorageClass><LastModified>2026-12-06T03:24:46.000Z</LastModified></Contents><KeyCount>1</KeyCount></ListBucketResult>

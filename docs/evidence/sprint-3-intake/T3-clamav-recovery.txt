@@ -1,0 +1,2 @@
+CONTAINER ID   IMAGE                 COMMAND   CREATED       STATUS                    PORTS                                                   NAMES
+d25d58601cde   clamav/clamav:1.5.5   "/init"   4 hours ago   Up 20 minutes (healthy)   0.0.0.0:3310->3310/tcp, [::]:3310->3310/tcp, 7357/tcp   sdss-clamav

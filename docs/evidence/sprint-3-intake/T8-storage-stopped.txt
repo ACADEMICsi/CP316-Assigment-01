@@ -1,0 +1,2 @@
+CONTAINER ID   IMAGE          COMMAND                  CREATED       STATUS                       PORTS     NAMES
+0e4b854c291a   01e431db4f26   "/entrypoint.sh serv…"   4 hours ago   Exited (137) 5 minutes ago             sdss-seaweedfs

@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>quarantine</Name><Prefix></Prefix><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated><Contents><Key>PROJECT_SITE_DOCS/2026/12/421f9c8f-2e44-4a5a-8124-f9287dc67adb.txt</Key><ETag>&#34;c2ce2fd1ede6448f302ece37cee91aaf&#34;</ETag><Size>100</Size><StorageClass>STANDARD</StorageClass><LastModified>2026-12-06T03:51:18.000Z</LastModified></Contents><KeyCount>1</KeyCount></ListBucketResult>
