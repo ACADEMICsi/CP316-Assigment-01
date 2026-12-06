@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react";
 
+import { listCollections } from "../api/access";
 import { ApiError } from "../api/client";
 
 import {
@@ -96,6 +97,7 @@ export function DocumentDetailsPage() {
   const isAdmin = user?.role === "ADMIN";
 
   const [doc, setDoc] = useState<DocumentRecord | null>(null);
+  const [managedCollectionCodes, setManagedCollectionCodes] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -169,9 +171,38 @@ export function DocumentDetailsPage() {
     }
   }
 
+  // Load collections to check whether caller holds MANAGE permission for rescan
+  useEffect(() => {
+    let active = true;
+    listCollections()
+      .then((rows) => {
+        if (!active) return;
+        const codes = new Set<string>();
+        rows.forEach((col) => {
+          if (col.callerPermissions.includes("MANAGE")) {
+            codes.add(col.code);
+          }
+        });
+        setManagedCollectionCodes(codes);
+      })
+      .catch(() => {
+        // Ignore; backend enforces rescan authorization regardless
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const canRescan = Boolean(
+    doc &&
+      doc.status === "PENDING_SCAN" &&
+      (isAdmin ||
+        (doc.collectionCode && managedCollectionCodes.has(doc.collectionCode))),
+  );
+
   // Retry malware scanning
   async function handleRescan() {
-    if (!doc || !isAdmin || rescanning || doc.status !== "PENDING_SCAN") {
+    if (!doc || !canRescan || rescanning) {
       return;
     }
 
@@ -287,7 +318,7 @@ export function DocumentDetailsPage() {
             </button>
           )}
 
-          {isAdmin && doc?.status === "PENDING_SCAN" && (
+          {canRescan && (
             <button
               type="button"
               disabled={busy}

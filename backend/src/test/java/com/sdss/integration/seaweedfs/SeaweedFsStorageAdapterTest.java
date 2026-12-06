@@ -204,22 +204,16 @@ class SeaweedFsStorageAdapterTest {
                                 .message("Storage unavailable")
                                 .build());
 
-        ApiException exception = catchThrowableOfType(
-                () -> adapter.storeInQuarantine(
+        assertThatThrownBy(() -> adapter.storeInQuarantine(
                         new ByteArrayInputStream(fileBytes),
                         "pdf",
                         "CLIENT_CONTRACTS",
-                        UUID.randomUUID()),
-                ApiException.class);
-
-        assertThat(exception).isNotNull();
-
-        assertThat(exception.getStatus())
-                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-
-        assertThat(exception.getMessage())
-                .isEqualTo(
-                        "Document storage is currently unavailable. Please try again later.");
+                        UUID.randomUUID()))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(exception.getMessage())
+                            .isEqualTo("Document storage is currently unavailable. Please try again later.");
+                });
 
         verify(s3Client, never()).putObject(
                 org.mockito.ArgumentMatchers.<Consumer<PutObjectRequest.Builder>>any(),
@@ -231,17 +225,34 @@ class SeaweedFsStorageAdapterTest {
     @Test
     void blocksDownloadFromQuarantine() {
 
-        ApiException exception = catchThrowableOfType(
-                () -> adapter.loadAsResource(
-                        "quarantine/CLIENT_CONTRACTS/2026/12/test.pdf"),
-                ApiException.class);
-
-        assertThat(exception).isNotNull();
-
-        assertThat(exception.getStatus())
-                .isEqualTo(HttpStatus.CONFLICT);
+        assertThatThrownBy(() -> adapter.loadAsResource(
+                        "quarantine/CLIENT_CONTRACTS/2026/12/test.pdf"))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT));
 
         verifyNoInteractions(s3Client);
+    }
+
+    // Test 6: Bucket existence check is cached after first verification
+
+    @Test
+    void cachesVerifiedBucketAfterFirstCheck() {
+        adapter.storeInQuarantine(
+                new ByteArrayInputStream(fileBytes),
+                "pdf",
+                "CLIENT_CONTRACTS",
+                UUID.randomUUID());
+        adapter.storeInQuarantine(
+                new ByteArrayInputStream(fileBytes),
+                "pdf",
+                "CLIENT_CONTRACTS",
+                UUID.randomUUID());
+
+        verify(s3Client, times(1)).headBucket(
+                org.mockito.ArgumentMatchers.<Consumer<HeadBucketRequest.Builder>>any());
+        verify(s3Client, times(2)).putObject(
+                org.mockito.ArgumentMatchers.<Consumer<PutObjectRequest.Builder>>any(),
+                any(RequestBody.class));
     }
 
     // Test 6: Reject invalid collection codes

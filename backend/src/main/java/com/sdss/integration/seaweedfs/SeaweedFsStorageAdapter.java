@@ -31,7 +31,9 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Profile("!test")
@@ -40,6 +42,7 @@ public class SeaweedFsStorageAdapter implements FileStorage {
     private final S3Client s3Client;
     private final String quarantineBucket;
     private final String cleanBucket;
+    private final Set<String> verifiedBuckets = ConcurrentHashMap.newKeySet();
 
     @Autowired
     public SeaweedFsStorageAdapter(
@@ -246,11 +249,13 @@ public class SeaweedFsStorageAdapter implements FileStorage {
     }
 
     private synchronized void ensureBucketExists(String bucket) {
-
+        if (verifiedBuckets.contains(bucket)) {
+            return;
+        }
         try {
             s3Client.headBucket(
                     request -> request.bucket(bucket));
-
+            verifiedBuckets.add(bucket);
         } catch (S3Exception ex) {
 
             if (ex.statusCode() != 404) {
@@ -259,6 +264,7 @@ public class SeaweedFsStorageAdapter implements FileStorage {
 
             s3Client.createBucket(
                     request -> request.bucket(bucket));
+            verifiedBuckets.add(bucket);
         }
     }
 
