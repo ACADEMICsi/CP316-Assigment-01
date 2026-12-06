@@ -7,6 +7,9 @@ import com.sdss.document.port.OcrExtractor;
 import com.sdss.document.port.ScanResult;
 import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
+import com.sdss.notification.DeliveryResult;
+import com.sdss.notification.NotificationPublisher;
+import com.sdss.notification.WebhookDispatcher;
 import com.sdss.user.AuthRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,6 +71,12 @@ class LibraryAndLinksIntegrationTest {
     @MockitoBean
     private OcrExtractor ocrExtractor;
 
+    @MockitoBean
+    private NotificationPublisher notificationPublisher;
+
+    @MockitoBean
+    private WebhookDispatcher webhookDispatcher;
+
     private String adminToken;
 
     @BeforeEach
@@ -75,6 +84,8 @@ class LibraryAndLinksIntegrationTest {
         authRateLimiter.resetAll();
         adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
         Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
+        Mockito.when(notificationPublisher.publish(any())).thenReturn(DeliveryResult.sent(200));
+        Mockito.when(webhookDispatcher.dispatch(any(), any(), anyString(), anyString())).thenReturn(DeliveryResult.sent(200));
     }
 
     @Test

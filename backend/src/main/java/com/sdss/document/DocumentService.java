@@ -4,6 +4,7 @@ import com.sdss.access.AccessPolicy;
 import com.sdss.access.DocumentCollection;
 import com.sdss.access.DocumentCollectionRepository;
 import com.sdss.audit.AuditService;
+import com.sdss.notification.NotificationService;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.AccessCaller;
 import com.sdss.document.port.FileStorage;
@@ -55,6 +56,7 @@ public class DocumentService {
     private final TextExtractor textExtractor;
     private final OcrExtractor ocrExtractor;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public DocumentService(
             DocumentRepository documentRepository,
@@ -68,7 +70,8 @@ public class DocumentService {
             VirusScanner virusScanner,
             TextExtractor textExtractor,
             OcrExtractor ocrExtractor,
-            AuditService auditService) {
+            AuditService auditService,
+            NotificationService notificationService) {
         this.documentRepository = documentRepository;
         this.documentLinkRepository = documentLinkRepository;
         this.collectionRepository = collectionRepository;
@@ -81,6 +84,7 @@ public class DocumentService {
         this.textExtractor = textExtractor;
         this.ocrExtractor = ocrExtractor;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -557,6 +561,7 @@ public class DocumentService {
             doc.setScanStatus(ScanStatus.SCANNER_UNAVAILABLE);
             doc.setScanDetails("Could not open quarantined file for scan: " + ex.getMessage());
             auditService.record(actorLabel, "DOCUMENT_QUARANTINED_PENDING_SCAN", doc.getId(), doc.getScanDetails());
+            publishLifecycle(doc, "DOCUMENT_PENDING_SCAN");
             return;
         }
 
@@ -594,6 +599,22 @@ public class DocumentService {
                     "DOCUMENT_QUARANTINED_PENDING_SCAN",
                     doc.getId(),
                     scanResult.message());
+        }
+        String event = switch (doc.getStatus()) {
+            case ACCEPTED -> isRescan ? "DOCUMENT_RESCAN_ACCEPTED" : "DOCUMENT_ACCEPTED";
+            case REJECTED -> "DOCUMENT_REJECTED";
+            default -> "DOCUMENT_PENDING_SCAN";
+        };
+        publishLifecycle(doc, event);
+    }
+
+    private void publishLifecycle(Document doc, String event) {
+        String collectionCode = doc.getCollectionId() == null ? "UNKNOWN"
+                : collectionRepository.findById(doc.getCollectionId()).map(DocumentCollection::getCode).orElse("UNKNOWN");
+        try {
+            notificationService.publishLifecycle(doc, collectionCode, event);
+        } catch (RuntimeException ex) {
+            // Notification delivery is best effort and must never roll back a document transition.
         }
     }
 

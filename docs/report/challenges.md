@@ -31,3 +31,10 @@ Running log of real technical/integration challenges encountered while integrati
 - **PDF fallback:** Tika text shorter than 20 trimmed characters, or a Tika request failure, triggers page-by-page PDF rendering at 150 DPI and Tesseract OCR. PNG/JPG files go straight to OCR; DOCX/TXT use Tika.
 - **Timeouts and cleanup:** Tika uses a 3-second connection timeout and 15-second response timeout. Tesseract uses a 3-second connection timeout and 30-second response timeout per page. Source and rendered page temporary files are deleted in `finally` blocks.
 - **Verification limit:** The automated tests mock the extractor and scanner ports to verify routing, fallback, accepted status, pending status, retry, and search. Live ClamAV/Tika/Tesseract container runs and their screenshots still require the Docker services listed in `infra/docker-compose.yml`.
+
+## Challenge 4: Notification and Webhook Failure Isolation (Sprint 5)
+
+- **Timeouts:** ntfy and webhook calls use five-second connect/read timeouts.
+- **Failure behavior:** Delivery errors are isolated from document transitions, recorded as `FAILED`, and written to the audit log. Automatic retries are left for Sprint 6.
+- **Secret handling:** Webhook signing secrets use AES-GCM at rest. Configure `WEBHOOK_ENCRYPTION_KEY`; dev/test profiles have a local fallback when it is blank.
+- **Verification limit:** HMAC, safe payload, submitter-only routing, and outage behavior are covered by automated tests. Live ntfy and receiver screenshots still require Docker; see `docs/evidence/sprint-5-notify/README.md`.

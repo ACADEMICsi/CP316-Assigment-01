@@ -8,6 +8,7 @@ import com.sdss.access.DocumentCollection;
 import com.sdss.access.DocumentCollectionRepository;
 import com.sdss.access.PrincipalType;
 import com.sdss.audit.AuditService;
+import com.sdss.integration.webhook.WebhookSecretCrypto;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.AccessCaller;
 import com.sdss.notification.EmailSendResult;
@@ -66,6 +67,7 @@ public class SystemOnboardingService {
     private final EmailSender emailSender;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
+    private final WebhookSecretCrypto webhookSecretCrypto;
     private final long tokenExpirationHours;
     private final String frontendBaseUrl;
 
@@ -83,6 +85,7 @@ public class SystemOnboardingService {
             EmailSender emailSender,
             AccessPolicy accessPolicy,
             AuditService auditService,
+            WebhookSecretCrypto webhookSecretCrypto,
             @Value("${sdss.auth.token-expiration-hours:24}") long tokenExpirationHours,
             @Value("${sdss.frontend.base-url:http://localhost:5173}") String frontendBaseUrl
     ) {
@@ -99,6 +102,7 @@ public class SystemOnboardingService {
         this.emailSender = emailSender;
         this.accessPolicy = accessPolicy;
         this.auditService = auditService;
+        this.webhookSecretCrypto = webhookSecretCrypto;
         this.tokenExpirationHours = tokenExpirationHours;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
     }
@@ -494,6 +498,11 @@ public class SystemOnboardingService {
                 caller.userId(),
                 now
         );
+        String webhookSecret = null;
+        if (client.getWebhookUrl() != null && !client.getWebhookUrl().isBlank()) {
+            webhookSecret = webhookSecretCrypto.generate();
+            client.setWebhookSecretEncrypted(webhookSecretCrypto.encrypt(webhookSecret));
+        }
         if (devOnboarding.developerUserId() != null) {
             client.setDeveloperUserId(devOnboarding.developerUserId());
         }
@@ -527,6 +536,7 @@ public class SystemOnboardingService {
         return new SystemDtos.IssuedApiKeyResponse(
                 toApiClientSummary(client),
                 generated.rawKey(),
+                webhookSecret,
                 "Store this API key securely now. It is shown only once and expires on " + expiresAt + ".",
                 devOnboarding.setupUrl(),
                 devOnboarding.emailSent(),
@@ -708,6 +718,11 @@ public class SystemOnboardingService {
         client.setKeyPrefix(generated.prefix());
         client.setKeyHash(generated.hash());
         client.setExpiresAt(newExpiry);
+        String webhookSecret = null;
+        if (client.getWebhookUrl() != null && !client.getWebhookUrl().isBlank()) {
+            webhookSecret = webhookSecretCrypto.generate();
+            client.setWebhookSecretEncrypted(webhookSecretCrypto.encrypt(webhookSecret));
+        }
         apiClientRepository.save(client);
 
         auditService.recordAuth(
@@ -720,6 +735,7 @@ public class SystemOnboardingService {
         return new SystemDtos.IssuedApiKeyResponse(
                 toApiClientSummary(client),
                 generated.rawKey(),
+                webhookSecret,
                 "Previous API key was invalidated immediately. Store this new key securely — it is shown only once.",
                 null,
                 null,

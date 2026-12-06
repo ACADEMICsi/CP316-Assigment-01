@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -31,7 +32,7 @@ public final class SystemDtos {
             @NotBlank @Size(max = 120) String responsiblePersonName,
             @NotBlank @Email @Size(max = 255) String responsiblePersonEmail,
             @NotBlank @Size(max = 2000) String purpose,
-            @Size(max = 512) String webhookUrl,
+            @Size(max = 512) @Pattern(regexp = "(?i)^https?://[^\\s]+$", message = "Webhook URL must start with http:// or https://") String webhookUrl,
             @Valid List<RequestedGrantInput> requestedGrants
     ) {
     }
@@ -43,7 +44,7 @@ public final class SystemDtos {
             @NotBlank @Size(max = 120) String systemName,
             @NotBlank @Size(max = 40) String owningDepartmentCode,
             @NotBlank @Size(max = 2000) String purpose,
-            @Size(max = 512) String webhookUrl,
+            @Size(max = 512) @Pattern(regexp = "(?i)^https?://[^\\s]+$", message = "Webhook URL must start with http:// or https://") String webhookUrl,
             @Valid List<RequestedGrantInput> requestedGrants
     ) {
     }
@@ -61,7 +62,7 @@ public final class SystemDtos {
             @NotBlank @Size(max = 120) String systemName,
             @NotBlank @Size(max = 40) String owningDepartmentCode,
             @NotBlank @Size(max = 2000) String purpose,
-            @Size(max = 512) String webhookUrl,
+            @Size(max = 512) @Pattern(regexp = "(?i)^https?://[^\\s]+$", message = "Webhook URL must start with http:// or https://") String webhookUrl,
             @Valid List<RequestedGrantInput> requestedGrants
     ) {
     }
@@ -175,6 +176,7 @@ public final class SystemDtos {
     public record IssuedApiKeyResponse(
             ApiClientSummary client,
             String apiKey,
+            String webhookSecret,
             String notice,
             String developerSetupUrl,
             Boolean developerEmailSent,
