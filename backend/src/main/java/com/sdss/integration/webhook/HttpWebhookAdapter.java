@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sdss.document.Document;
 import com.sdss.notification.DeliveryResult;
 import com.sdss.notification.WebhookDispatcher;
+import com.sdss.notification.WebhookSecretCipher;
 import com.sdss.system.ApiClient;
 import com.sdss.system.ApiClientStatus;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,10 +28,10 @@ import java.util.Map;
 public class HttpWebhookAdapter implements WebhookDispatcher {
     private final RestClient client;
     private final ObjectMapper objectMapper;
-    private final WebhookSecretCrypto secretCrypto;
+    private final WebhookSecretCipher secretCrypto;
 
-    public HttpWebhookAdapter(ObjectMapper objectMapper, WebhookSecretCrypto secretCrypto,
-            @Value("${sdss.ntfy.timeout-ms:5000}") long timeoutMs) {
+    public HttpWebhookAdapter(ObjectMapper objectMapper, WebhookSecretCipher secretCrypto,
+            @Value("${sdss.webhook.timeout-ms:${sdss.ntfy.timeout-ms:5000}}") long timeoutMs) {
         this.objectMapper = objectMapper;
         this.secretCrypto = secretCrypto;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();

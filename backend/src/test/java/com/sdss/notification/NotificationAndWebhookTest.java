@@ -120,7 +120,46 @@ class NotificationAndWebhookTest {
         var saved = org.mockito.ArgumentCaptor.forClass(NotificationDelivery.class);
         verify(deliveries, times(2)).save(saved.capture());
         assertTrue(saved.getAllValues().stream().allMatch(d -> d.getStatus() == DeliveryStatus.FAILED));
+        NotificationDelivery webhookDelivery = saved.getAllValues().stream()
+                .filter(d -> d.getChannel() == DeliveryChannel.WEBHOOK)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(3, webhookDelivery.getAttemptCount());
+        verify(dispatcher, times(3)).dispatch(eq(submittingClient), eq(document), eq("CLIENT_CONTRACTS"), eq("DOCUMENT_PENDING_SCAN"));
         verify(audit, times(2)).record(eq("system"), eq("NOTIFICATION_FAILED"), eq(document.getId()), any());
+    }
+
+    @Test
+    void webhookRetriesUpToThreeTimesAndSucceedsOnThirdAttempt() {
+        UUID clientId = UUID.randomUUID();
+        ApiClient submittingClient = apiClient("https://example.test/hook");
+        com.sdss.system.ApiClientRepository clients = mock(com.sdss.system.ApiClientRepository.class);
+        NotificationDeliveryRepository deliveries = mock(NotificationDeliveryRepository.class);
+        NotificationPublisher publisher = mock(NotificationPublisher.class);
+        WebhookDispatcher dispatcher = mock(WebhookDispatcher.class);
+        com.sdss.audit.AuditService audit = mock(com.sdss.audit.AuditService.class);
+        when(clients.findById(clientId)).thenReturn(Optional.of(submittingClient));
+        when(publisher.publish(any())).thenReturn(DeliveryResult.sent(200));
+        when(dispatcher.dispatch(any(), any(), any(), any()))
+                .thenReturn(DeliveryResult.failed(502, "bad gateway"))
+                .thenReturn(DeliveryResult.failed(503, "unavailable"))
+                .thenReturn(DeliveryResult.sent(200));
+        NotificationService service = new NotificationService(publisher, dispatcher, clients, deliveries, audit,
+                "sdss-notifications");
+        Document document = document();
+        document.setApiClientId(clientId);
+
+        service.publishLifecycle(document, "CLIENT_CONTRACTS", "DOCUMENT_ACCEPTED");
+
+        var saved = org.mockito.ArgumentCaptor.forClass(NotificationDelivery.class);
+        verify(deliveries, times(2)).save(saved.capture());
+        NotificationDelivery webhookDelivery = saved.getAllValues().stream()
+                .filter(d -> d.getChannel() == DeliveryChannel.WEBHOOK)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(DeliveryStatus.SENT, webhookDelivery.getStatus());
+        assertEquals(3, webhookDelivery.getAttemptCount());
+        verify(dispatcher, times(3)).dispatch(eq(submittingClient), eq(document), eq("CLIENT_CONTRACTS"), eq("DOCUMENT_ACCEPTED"));
     }
 
     private static long timestampFrom(String body) throws Exception {

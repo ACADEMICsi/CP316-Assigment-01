@@ -9,7 +9,6 @@ import {
   PlugsConnected,
   Plus,
   Prohibit,
-  ShieldCheck,
   SignOut,
   X,
 } from '@phosphor-icons/react';
@@ -29,6 +28,7 @@ import {
   type RegistrationSummary,
 } from '../api/access';
 import { ApiError } from '../api/client';
+import { BrandLogo } from '../components/BrandLogo';
 import { formatDateTime } from '../api/documents';
 import { useAuth } from '../auth/AuthContext';
 
@@ -172,17 +172,10 @@ export function DeveloperPortalPage() {
     <div className="min-h-[100dvh] bg-[#fafafa] text-[#0f172a]">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-              <ShieldCheck size={17} weight="bold" />
-            </span>
-            <div>
-              <span className="block text-sm font-semibold leading-none">SDSS Developer Portal</span>
-              <span className="mt-0.5 block text-xs text-slate-500">
-                {user?.organizationName || 'External Developer'}
-              </span>
-            </div>
-          </div>
+          <BrandLogo
+            size="sm"
+            subtitle={`Developer Portal · ${user?.organizationName || 'External Developer'}`}
+          />
 
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">

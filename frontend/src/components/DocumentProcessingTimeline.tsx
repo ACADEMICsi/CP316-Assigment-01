@@ -139,15 +139,26 @@ export function buildDocumentTimeline(doc: DocumentRecord): TimelineStage[] {
       timestamp: doc.updatedAt,
       result: 'PDF contained insufficient embedded text; routed to OCR fallback.',
     };
+  } else if (doc.extractionMethod === 'FAILED') {
+    tikaStage = {
+      id: 'tika',
+      stepNumber: 3,
+      title: 'Text extraction',
+      componentName: 'Apache Tika Server',
+      state: 'Failed',
+      timestamp: doc.updatedAt,
+      result: 'Text extraction failed. Use Retry text extraction above.',
+      errorDetail: 'Apache Tika returned an error for this file.',
+    };
   } else {
     tikaStage = {
       id: 'tika',
       stepNumber: 3,
       title: 'Text extraction',
       componentName: 'Apache Tika Server',
-      state: 'Queued',
+      state: 'Awaiting retry',
       timestamp: null,
-      result: 'Queued for upcoming Apache Tika extraction pipeline.',
+      result: 'Extraction pending. Click Retry text extraction above to re-run Apache Tika.',
     };
   }
 
@@ -182,17 +193,29 @@ export function buildDocumentTimeline(doc: DocumentRecord): TimelineStage[] {
       timestamp: doc.updatedAt,
       result: 'OCR text extracted via hertzg/tesseract-server.',
     };
+  } else if (doc.extractionMethod === 'TIKA') {
+    ocrStage = {
+      id: 'tesseract',
+      stepNumber: 4,
+      title: 'Optical character recognition',
+      componentName: 'Tesseract OCR Server',
+      state: 'Skipped',
+      timestamp: null,
+      result: isPdf
+        ? 'Not needed — digital text already extracted by Apache Tika.'
+        : `OCR not required for ${ext} format.`,
+    };
   } else if (isImage || isPdf) {
     ocrStage = {
       id: 'tesseract',
       stepNumber: 4,
       title: 'Optical character recognition',
       componentName: 'Tesseract OCR Server',
-      state: 'Queued',
+      state: 'Awaiting retry',
       timestamp: null,
       result: isImage
-        ? 'Queued for direct Tesseract OCR extraction.'
-        : 'Standby fallback if scanned PDF yields under 20 characters in Tika.',
+        ? 'OCR pending. Click Retry text extraction above to run Tesseract OCR.'
+        : 'Fallback OCR pending. Click Retry text extraction above if this PDF is scanned.',
     };
   } else {
     ocrStage = {
@@ -240,18 +263,42 @@ export function buildDocumentTimeline(doc: DocumentRecord): TimelineStage[] {
     };
   }
 
-  const notifyStage: TimelineStage = {
-    id: 'ntfy',
-    stepNumber: 6,
-    title: 'Notification dispatch',
-    componentName: 'ntfy Notification Broker',
-    state: 'Queued',
-    timestamp: null,
-    result:
-      doc.status === 'REJECTED'
-        ? 'Rejection alert staged for ntfy integration.'
-        : 'Status notification staged for ntfy integration.',
-  };
+  let notifyStage: TimelineStage;
+  if (doc.notificationStatus === 'SENT') {
+    notifyStage = {
+      id: 'ntfy',
+      stepNumber: 6,
+      title: 'Notification dispatch',
+      componentName: 'ntfy Notification Broker',
+      state: 'Completed',
+      timestamp: doc.notificationSentAt ?? doc.updatedAt,
+      result:
+        doc.status === 'REJECTED'
+          ? 'Malware rejection alert published to ntfy.'
+          : 'Lifecycle status summary published to ntfy.',
+    };
+  } else if (doc.notificationStatus === 'FAILED') {
+    notifyStage = {
+      id: 'ntfy',
+      stepNumber: 6,
+      title: 'Notification dispatch',
+      componentName: 'ntfy Notification Broker',
+      state: 'Awaiting retry',
+      timestamp: doc.notificationSentAt ?? doc.updatedAt,
+      result: 'ntfy delivery failed; administrator can retry from Health & Retries.',
+      errorDetail: 'Broker returned an error or timed out.',
+    };
+  } else {
+    notifyStage = {
+      id: 'ntfy',
+      stepNumber: 6,
+      title: 'Notification dispatch',
+      componentName: 'ntfy Notification Broker',
+      state: 'Skipped',
+      timestamp: null,
+      result: 'No notification delivery recorded for this document.',
+    };
+  }
 
   return [receivedStage, scanStage, tikaStage, ocrStage, completionStage, notifyStage];
 }

@@ -42,6 +42,11 @@ public class NotificationDelivery {
 
     public NotificationDelivery(DeliveryChannel channel, UUID documentId, UUID apiClientId, String target,
             String eventType, DeliveryResult result) {
+        this(channel, documentId, apiClientId, target, eventType, result, 1);
+    }
+
+    public NotificationDelivery(DeliveryChannel channel, UUID documentId, UUID apiClientId, String target,
+            String eventType, DeliveryResult result, int attemptCount) {
         this.id = UUID.randomUUID();
         this.channel = channel;
         this.documentId = documentId;
@@ -51,7 +56,15 @@ public class NotificationDelivery {
         this.status = result.sent() ? DeliveryStatus.SENT : DeliveryStatus.FAILED;
         this.httpStatus = result.httpStatus();
         this.errorMessage = result.errorMessage();
+        this.attemptCount = Math.max(1, attemptCount);
         this.createdAt = Instant.now();
+    }
+
+    public void applyRetryResult(DeliveryResult result, int additionalAttempts) {
+        this.attemptCount += Math.max(1, additionalAttempts);
+        this.status = result.sent() ? DeliveryStatus.SENT : DeliveryStatus.FAILED;
+        this.httpStatus = result.httpStatus();
+        this.errorMessage = result.errorMessage();
     }
 
     public UUID getId() { return id; }

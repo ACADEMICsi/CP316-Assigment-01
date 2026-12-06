@@ -4,6 +4,10 @@ import com.sdss.access.AccessPolicy;
 import com.sdss.access.DocumentCollection;
 import com.sdss.access.DocumentCollectionRepository;
 import com.sdss.audit.AuditService;
+import com.sdss.common.health.HealthDtos;
+import com.sdss.notification.DeliveryChannel;
+import com.sdss.notification.NotificationDelivery;
+import com.sdss.notification.NotificationDeliveryRepository;
 import com.sdss.notification.NotificationService;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.AccessCaller;
@@ -57,6 +61,7 @@ public class DocumentService {
     private final OcrExtractor ocrExtractor;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final NotificationDeliveryRepository notificationDeliveryRepository;
 
     public DocumentService(
             DocumentRepository documentRepository,
@@ -71,7 +76,8 @@ public class DocumentService {
             TextExtractor textExtractor,
             OcrExtractor ocrExtractor,
             AuditService auditService,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            NotificationDeliveryRepository notificationDeliveryRepository) {
         this.documentRepository = documentRepository;
         this.documentLinkRepository = documentLinkRepository;
         this.collectionRepository = collectionRepository;
@@ -85,6 +91,7 @@ public class DocumentService {
         this.ocrExtractor = ocrExtractor;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.notificationDeliveryRepository = notificationDeliveryRepository;
     }
 
     @Transactional
@@ -268,13 +275,23 @@ public class DocumentService {
 
     @Transactional
     public DocumentDtos.DocumentResponse retryExtraction(UUID id, AccessCaller caller) {
-        Document doc = findAndAuthorize(id, caller);
+        Document doc = documentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+        boolean canRead = accessPolicy.canReadDocument(caller, doc);
+        if (!canRead && !caller.isSystemAdmin()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Document not found");
+        }
         if (doc.getStatus() != DocumentStatus.ACCEPTED || doc.getStoredPath() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Only accepted documents can be reprocessed");
         }
         extractAcceptedDocument(doc);
         doc = documentRepository.save(doc);
-        return toSingleResponse(doc, false);
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_EXTRACTION_RETRIED",
+                doc.getId(),
+                "Extraction method: " + (doc.getExtractionMethod() != null ? doc.getExtractionMethod().name() : "PENDING"));
+        return toSingleResponse(doc, !canRead);
     }
 
     @Transactional
@@ -666,6 +683,85 @@ public class DocumentService {
         return doc;
     }
 
+    @Transactional(readOnly = true)
+    public List<DocumentDtos.DocumentResponse> listPendingExtraction(AccessCaller caller) {
+        if (!caller.isSystemAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can inspect pending extractions");
+        }
+        List<Document> docs = documentRepository.findByStatusAndExtractionMethodOrderByCreatedAtDesc(
+                DocumentStatus.ACCEPTED,
+                ExtractionMethod.PENDING
+        );
+        Map<UUID, User> owners = resolveOwners(docs);
+        Map<UUID, ApiClient> clients = resolveClients(docs);
+        Map<UUID, DocumentCollection> collections = resolveCollections(docs);
+        Map<UUID, Long> linkCounts = resolveLinkCounts(docs);
+        return docs.stream()
+                .map(doc -> toResponse(
+                        doc,
+                        doc.getOwnerUserId() != null ? owners.get(doc.getOwnerUserId()) : null,
+                        doc.getApiClientId() != null && clients.containsKey(doc.getApiClientId())
+                                ? clients.get(doc.getApiClientId()).getName()
+                                : null,
+                        doc.getCollectionId() != null ? collections.get(doc.getCollectionId()) : null,
+                        !accessPolicy.canReadDocument(caller, doc),
+                        linkCounts.getOrDefault(doc.getId(), 0L)))
+                .toList();
+    }
+
+    @Transactional
+    public HealthDtos.BatchRetryResponse retryPendingScans(AccessCaller caller) {
+        if (!caller.isSystemAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can batch retry scans");
+        }
+        List<Document> pending = documentRepository.findByStatusOrderByCreatedAtDesc(DocumentStatus.PENDING_SCAN);
+        int limit = Math.min(pending.size(), 50);
+        int succeeded = 0;
+        int failed = 0;
+        for (int i = 0; i < limit; i++) {
+            Document doc = pending.get(i);
+            try {
+                DocumentDtos.DocumentResponse result = rescanDocument(doc.getId(), caller);
+                if (result.status() != DocumentStatus.PENDING_SCAN) {
+                    succeeded++;
+                } else {
+                    failed++;
+                }
+            } catch (RuntimeException ex) {
+                failed++;
+            }
+        }
+        return new HealthDtos.BatchRetryResponse(limit, succeeded, failed);
+    }
+
+    @Transactional
+    public HealthDtos.BatchRetryResponse retryPendingExtractions(AccessCaller caller) {
+        if (!caller.isSystemAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can batch retry extractions");
+        }
+        List<Document> pending = documentRepository.findByStatusAndExtractionMethodOrderByCreatedAtDesc(
+                DocumentStatus.ACCEPTED,
+                ExtractionMethod.PENDING
+        );
+        int limit = Math.min(pending.size(), 50);
+        int succeeded = 0;
+        int failed = 0;
+        for (int i = 0; i < limit; i++) {
+            Document doc = pending.get(i);
+            try {
+                DocumentDtos.DocumentResponse result = retryExtraction(doc.getId(), caller);
+                if (result.extractionMethod() != ExtractionMethod.PENDING) {
+                    succeeded++;
+                } else {
+                    failed++;
+                }
+            } catch (RuntimeException ex) {
+                failed++;
+            }
+        }
+        return new HealthDtos.BatchRetryResponse(limit, succeeded, failed);
+    }
+
     private DocumentDtos.DocumentResponse toSingleResponse(Document doc, boolean redactText) {
         User owner = doc.getOwnerUserId() != null ? userRepository.findById(doc.getOwnerUserId()).orElse(null) : null;
         String clientName = doc.getApiClientId() != null
@@ -675,7 +771,24 @@ public class DocumentService {
                 ? collectionRepository.findById(doc.getCollectionId()).orElse(null)
                 : null;
         long linkCount = documentLinkRepository.findByDocumentIdOrderByCreatedAtDesc(doc.getId()).size();
-        return toResponse(doc, owner, clientName, col, redactText, linkCount);
+        NotificationDelivery latestNtfy = notificationDeliveryRepository
+                .findTop1ByDocumentIdAndChannelOrderByCreatedAtDesc(doc.getId(), DeliveryChannel.NTFY)
+                .orElse(null);
+        String displayOwnerName = owner != null
+                ? owner.getName()
+                : (clientName != null ? "System: " + clientName : "Unknown");
+        String displayOwnerDept = owner != null ? owner.getDepartment() : null;
+        return DocumentDtos.DocumentResponse.from(
+                doc,
+                displayOwnerName,
+                displayOwnerDept,
+                clientName,
+                col != null ? col.getCode() : null,
+                col != null ? col.getName() : null,
+                redactText,
+                linkCount,
+                latestNtfy != null ? latestNtfy.getStatus().name() : null,
+                latestNtfy != null ? latestNtfy.getCreatedAt() : null);
     }
 
     private DocumentDtos.DocumentResponse toResponse(

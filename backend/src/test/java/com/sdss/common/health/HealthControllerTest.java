@@ -34,6 +34,9 @@ class HealthControllerTest {
     @MockitoBean
     private AuditService auditService;
 
+    @MockitoBean
+    private ComponentHealthService componentHealthService;
+
     @Test
     void healthEndpointReturnsUpWithoutAuth() throws Exception {
         mockMvc.perform(get("/api/v1/health"))

@@ -38,3 +38,12 @@ Running log of real technical/integration challenges encountered while integrati
 - **Failure behavior:** Delivery errors are isolated from document transitions, recorded as `FAILED`, and written to the audit log. Automatic retries are left for Sprint 6.
 - **Secret handling:** Webhook signing secrets use AES-GCM at rest. Configure `WEBHOOK_ENCRYPTION_KEY`; dev/test profiles have a local fallback when it is blank.
 - **Verification limit:** HMAC, safe payload, submitter-only routing, and outage behavior are covered by automated tests. Live ntfy and receiver screenshots still require Docker; see `docs/evidence/sprint-5-notify/README.md`.
+
+## Challenge 5: Concurrent 6-Component Health Probes and Safe Recovery Retries (Sprint 6)
+
+- **Components involved:** `LiveComponentHealthProbe` (`ComponentHealthProbe` port), `ComponentHealthService`, `NotificationService`, and all six reused Docker services (PostgreSQL, SeaweedFS, ClamAV, Apache Tika, Tesseract OCR, ntfy).
+- **Risk:** Probing six heterogeneous components sequentially (JDBC, S3 HTTP, TCP `zPING\0`, REST HTTP) causes worst-case latency spikes (~15 seconds) when multiple containers are down, and exposing detailed internal endpoints on an unauthenticated `/api/v1/health` leaks host topology.
+- **Resolution:**
+  - Kept public `GET /api/v1/health` minimal (`status`, `service`, `timestamp`) and added Admin-only `GET /api/v1/health/components` that runs all six probes concurrently (`CompletableFuture`) with strict 2.5-second timeouts so the health check completes within ~2.5s even during partial outages.
+  - Added automatic up-to-3x webhook retries with linear backoff in `NotificationService` plus Admin single and batch retry endpoints (`POST /api/v1/notifications/deliveries/{id}/retry`, `retry-failed`, `POST /api/v1/documents/retry-pending-scans`, `retry-pending-extractions`) so operators can recover queued items once services return.
+  - Replaced direct adapter import (`WebhookSecretCrypto`) in `SystemOnboardingService` with the `WebhookSecretCipher` port interface to preserve strict Ports & Adapters boundaries.
