@@ -16,6 +16,7 @@ import {
 import {
   getPublicDeveloperOptions,
   listMyDeveloperClients,
+  listMyWebhookDeliveries,
   listMyDeveloperRegistrations,
   registerAdditionalDeveloperSystem,
   revokeMyDeveloperClient,
@@ -24,6 +25,7 @@ import {
   type ApiClientSummary,
   type DeveloperPublicOptions,
   type IssuedApiKeyResponse,
+  type NotificationDelivery,
   type RegistrationSummary,
 } from '../api/access';
 import { ApiError } from '../api/client';
@@ -40,6 +42,7 @@ export function DeveloperPortalPage() {
 
   const [tab, setTab] = useState<TabKey>('clients');
   const [clients, setClients] = useState<ApiClientSummary[]>([]);
+  const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
   const [registrations, setRegistrations] = useState<RegistrationSummary[]>([]);
   const [options, setOptions] = useState<DeveloperPublicOptions | null>(null);
 
@@ -61,14 +64,16 @@ export function DeveloperPortalPage() {
     setLoading(true);
     setError(null);
     try {
-      const [myClients, myRegs, pubOpts] = await Promise.all([
+      const [myClients, myRegs, pubOpts, myDeliveries] = await Promise.all([
         listMyDeveloperClients(),
         listMyDeveloperRegistrations(),
         getPublicDeveloperOptions(),
+        listMyWebhookDeliveries(),
       ]);
       setClients(myClients);
       setRegistrations(myRegs);
       setOptions(pubOpts);
+      setDeliveries(myDeliveries);
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Unable to load your developer workspace');
     } finally {
@@ -247,6 +252,15 @@ export function DeveloperPortalPage() {
                 {copied ? 'Copied' : 'Copy key'}
               </button>
             </div>
+            {issuedKey.webhookSecret && (
+              <div className="border-t border-amber-300 pt-3 space-y-2">
+                <p className="text-xs font-semibold">Webhook signing secret (shown once)</p>
+                <code className="block overflow-x-auto rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-xs text-slate-900">
+                  {issuedKey.webhookSecret}
+                </code>
+                <p className="text-xs">Store this secret securely; SDSS will not show it again.</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -360,6 +374,32 @@ export function DeveloperPortalPage() {
                         </div>
                       </div>
                     ))
+                  )}
+                </section>
+
+                <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="border-b border-slate-200 px-5 py-4">
+                    <h2 className="text-sm font-semibold text-slate-900">Webhook Deliveries</h2>
+                  </div>
+                  {deliveries.length === 0 ? (
+                    <p className="px-5 py-4 text-sm text-slate-600">No webhook deliveries for your systems yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-500"><tr>
+                          {['System', 'Event', 'Status', 'HTTP', 'Time'].map((heading) => <th key={heading} className="px-4 py-2.5 font-medium">{heading}</th>)}
+                        </tr></thead>
+                        <tbody className="divide-y divide-slate-100">{deliveries.map((delivery) => (
+                          <tr key={delivery.id}>
+                            <td className="px-4 py-3">{clients.find((client) => client.id === delivery.apiClientId)?.name ?? 'System'}</td>
+                            <td className="px-4 py-3">{delivery.eventType}</td>
+                            <td className="px-4 py-3"><span className={`rounded border px-2 py-0.5 ${delivery.status === 'SENT' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{delivery.status}</span></td>
+                            <td className="px-4 py-3">{delivery.httpStatus ?? '—'}</td>
+                            <td className="whitespace-nowrap px-4 py-3">{formatDateTime(delivery.createdAt)}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
                   )}
                 </section>
 
@@ -575,6 +615,16 @@ export function DeveloperPortalPage() {
                     <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`curl -s "${apiOrigin}/api/v1/documents?externalReference=INV-2026-001" \\
   -H "X-API-Key: sdss_live_YOUR_KEY" \\
   -H "X-On-Behalf-Of: officer@company.local"`}</pre>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 font-semibold text-sm text-slate-900">Verify signed webhook events</p>
+                    <p className="mb-2 text-slate-600">Verify the raw request body before parsing it. The signature is HMAC-SHA256 of <code>timestamp + "." + rawBody</code>.</p>
+                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`const signed = Buffer.from(timestamp + "." + rawBody);
+const expected = "sha256=" + crypto
+  .createHmac("sha256", webhookSecret)
+  .update(signed)
+  .digest("hex");
+if (expected !== req.headers["x-sdss-signature"]) throw new Error("Invalid signature");`}</pre>
                   </div>
                 </div>
               </div>

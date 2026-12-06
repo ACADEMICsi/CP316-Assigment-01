@@ -20,6 +20,7 @@ import {
   listApiClients,
   listCollections,
   listDeveloperAccounts,
+  listNotificationDeliveries,
   listSystemRegistrations,
   revokeApiClient,
   rotateApiClientKey,
@@ -28,6 +29,7 @@ import {
   type CollectionSummary,
   type DeveloperAccountSummary,
   type IssuedApiKeyResponse,
+  type NotificationDelivery,
   type RegistrationSummary,
 } from '../api/access';
 import { listDepartments, type DepartmentSummary } from '../api/admin';
@@ -52,6 +54,7 @@ export function SystemsPage() {
   const [registrations, setRegistrations] = useState<RegistrationSummary[]>([]);
   const [clients, setClients] = useState<ApiClientSummary[]>([]);
   const [developers, setDevelopers] = useState<DeveloperAccountSummary[]>([]);
+  const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,15 +88,18 @@ export function SystemsPage() {
 
       if (isAdmin) {
         try {
-          const [clientList, devList] = await Promise.all([
+          const [clientList, devList, deliveryList] = await Promise.all([
             listApiClients(),
             listDeveloperAccounts(),
+            listNotificationDeliveries(),
           ]);
           setClients(clientList);
           setDevelopers(devList);
+          setDeliveries(deliveryList);
         } catch {
           setClients([]);
           setDevelopers([]);
+          setDeliveries([]);
         }
       }
     } catch (err: unknown) {
@@ -311,6 +317,15 @@ export function SystemsPage() {
                 {copiedKey ? 'Copied' : 'Copy key'}
               </button>
             </div>
+            {issuedKey.webhookSecret && (
+              <div className="border-t border-amber-300/60 pt-3 space-y-2">
+                <p className="text-xs font-semibold">Webhook signing secret (shown once)</p>
+                <code className="block overflow-x-auto rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-xs text-slate-900">
+                  {issuedKey.webhookSecret}
+                </code>
+                <p className="text-xs opacity-85">Store this secret securely; SDSS will not show it again.</p>
+              </div>
+            )}
             {issuedKey.developerSetupUrl && (
               <div className="border-t border-amber-300/60 pt-3 space-y-2">
                 <p className="text-xs font-semibold">
@@ -642,6 +657,34 @@ export function SystemsPage() {
 
             {tab === 'clients' && isAdmin && (
               <div className="space-y-4">
+                <section className={`overflow-hidden rounded-xl border ${surface}`}>
+                  <div className="border-b border-slate-200 px-5 py-4">
+                    <h2 className="text-sm font-semibold">Recent Deliveries</h2>
+                  </div>
+                  {deliveries.length === 0 ? (
+                    <p className={`px-5 py-4 text-sm ${muted}`}>No notification deliveries yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-500">
+                          <tr>{['Channel', 'Event', 'Target', 'Status', 'HTTP', 'Time'].map((heading) => <th key={heading} className="px-4 py-2.5 font-medium">{heading}</th>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {deliveries.map((delivery) => (
+                            <tr key={delivery.id}>
+                              <td className="px-4 py-3">{delivery.channel}</td>
+                              <td className="px-4 py-3">{delivery.eventType}</td>
+                              <td className="max-w-56 truncate px-4 py-3" title={delivery.target}>{delivery.target}</td>
+                              <td className="px-4 py-3"><span className={`rounded border px-2 py-0.5 ${delivery.status === 'SENT' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{delivery.status}</span></td>
+                              <td className="px-4 py-3">{delivery.httpStatus ?? '—'}</td>
+                              <td className="whitespace-nowrap px-4 py-3">{formatDateTime(delivery.createdAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
                 {clients.length === 0 ? (
                   <div className={`rounded-xl border p-6 text-sm ${surface} ${muted}`}>
                     No active API clients yet. Approve and activate a system registration first.

@@ -41,6 +41,9 @@ public class ApiClient {
     @Column(name = "webhook_url", length = 512)
     private String webhookUrl;
 
+    @Column(name = "webhook_secret_encrypted", length = 512)
+    private String webhookSecretEncrypted;
+
     @Column(name = "key_prefix", nullable = false, length = 24)
     private String keyPrefix;
 
@@ -143,6 +146,12 @@ public class ApiClient {
 
     public String getWebhookUrl() {
         return webhookUrl;
+    }
+
+    public String getWebhookSecretEncrypted() { return webhookSecretEncrypted; }
+
+    public void setWebhookSecretEncrypted(String webhookSecretEncrypted) {
+        this.webhookSecretEncrypted = webhookSecretEncrypted;
     }
 
     public String getKeyPrefix() {

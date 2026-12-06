@@ -131,10 +131,25 @@ export interface ApiClientSummary {
 export interface IssuedApiKeyResponse {
   client: ApiClientSummary;
   apiKey: string;
+  webhookSecret?: string | null;
   notice: string;
   developerSetupUrl?: string | null;
   developerEmailSent?: boolean | null;
   developerEmailStatus?: string | null;
+}
+
+export interface NotificationDelivery {
+  id: string;
+  channel: 'NTFY' | 'WEBHOOK';
+  documentId: string;
+  apiClientId: string | null;
+  target: string;
+  eventType: string;
+  status: 'SENT' | 'FAILED';
+  httpStatus: number | null;
+  errorMessage: string | null;
+  attemptCount: number;
+  createdAt: string;
 }
 
 export interface PublicOption {
@@ -297,6 +312,10 @@ export function listApiClients(): Promise<ApiClientSummary[]> {
   return apiRequest<ApiClientSummary[]>('/api/v1/api-clients');
 }
 
+export function listNotificationDeliveries(): Promise<NotificationDelivery[]> {
+  return apiRequest<NotificationDelivery[]>('/api/v1/notifications/deliveries');
+}
+
 export function rotateApiClientKey(
   clientId: string,
   expiresInDays = 90
@@ -344,6 +363,10 @@ export function applyAsDeveloper(payload: {
 
 export function listMyDeveloperClients(): Promise<ApiClientSummary[]> {
   return apiRequest<ApiClientSummary[]>('/api/v1/developer/clients');
+}
+
+export function listMyWebhookDeliveries(): Promise<NotificationDelivery[]> {
+  return apiRequest<NotificationDelivery[]>('/api/v1/developer/deliveries');
 }
 
 export function rotateMyDeveloperClientKey(

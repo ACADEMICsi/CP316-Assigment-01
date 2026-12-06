@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sdss.audit.AuditLog;
 import com.sdss.audit.AuditLogRepository;
 import com.sdss.document.port.OcrExtractor;
+import com.sdss.notification.DeliveryResult;
+import com.sdss.notification.NotificationPublisher;
+import com.sdss.notification.WebhookDispatcher;
 import com.sdss.document.port.ScanResult;
 import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
@@ -76,6 +79,12 @@ class AccessAndSystemsIntegrationTest {
     @MockitoBean
     private OcrExtractor ocrExtractor;
 
+    @MockitoBean
+    private NotificationPublisher notificationPublisher;
+
+    @MockitoBean
+    private WebhookDispatcher webhookDispatcher;
+
     private String adminToken;
 
     @BeforeEach
@@ -84,6 +93,8 @@ class AccessAndSystemsIntegrationTest {
         adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
         Mockito.when(virusScanner.scan(any())).thenReturn(ScanResult.clean("Clean"));
         Mockito.when(textExtractor.extract(any(), anyString())).thenReturn("Signed construction contract DEAL-2026-041 Acme Tower");
+        Mockito.when(notificationPublisher.publish(any())).thenReturn(DeliveryResult.sent(200));
+        Mockito.when(webhookDispatcher.dispatch(any(), any(), anyString(), anyString())).thenReturn(DeliveryResult.sent(200));
     }
 
     @Test

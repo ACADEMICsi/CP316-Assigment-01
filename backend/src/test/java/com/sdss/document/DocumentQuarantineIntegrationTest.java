@@ -10,6 +10,9 @@ import com.sdss.document.port.ScanResult;
 import com.sdss.document.port.OcrExtractor;
 import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
+import com.sdss.notification.DeliveryResult;
+import com.sdss.notification.NotificationPublisher;
+import com.sdss.notification.WebhookDispatcher;
 import com.sdss.user.AuthRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +73,12 @@ class DocumentQuarantineIntegrationTest {
         @MockitoBean
         private OcrExtractor ocrExtractor;
 
+        @MockitoBean
+        private NotificationPublisher notificationPublisher;
+
+        @MockitoBean
+        private WebhookDispatcher webhookDispatcher;
+
         @MockitoSpyBean
         private LocalFileStorageAdapter fileStorage;
 
@@ -79,6 +88,8 @@ class DocumentQuarantineIntegrationTest {
         @BeforeEach
         void setUp() throws Exception {
                 authRateLimiter.resetAll();
+                Mockito.when(notificationPublisher.publish(any())).thenReturn(DeliveryResult.sent(200));
+                Mockito.when(webhookDispatcher.dispatch(any(), any(), anyString(), anyString())).thenReturn(DeliveryResult.sent(200));
                 adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
                 staffToken = createAndActivateStaffUser();
         }
