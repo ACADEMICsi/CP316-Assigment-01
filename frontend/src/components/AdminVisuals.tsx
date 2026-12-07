@@ -63,12 +63,12 @@ export function DepartmentHeadcountChart({
       <div className={`${isDark ? 'sdss-admin-card' : 'sdss-glass-card'} p-5 sm:p-6`}>
         <div
           className={`flex flex-wrap items-start justify-between gap-3 border-b pb-4 ${
-            isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+            isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
           }`}
         >
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#3b82f6]">
-              <Buildings size={15} weight="bold" aria-hidden="true" />
+            <div className={`inline-flex items-center gap-2 text-xs font-medium ${isDark ? 'text-[#a1a1aa]' : 'text-[#595959]'}`}>
+              <Buildings size={15} weight="regular" aria-hidden="true" />
               <span>Department coverage</span>
             </div>
             <h2
@@ -85,8 +85,8 @@ export function DepartmentHeadcountChart({
               onClick={() => onSelectDept('')}
               className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 isDark
-                  ? 'border-blue-500/35 bg-blue-500/15 text-[#93c5fd] hover:bg-blue-500/25'
-                  : 'border-blue-200 bg-blue-50 text-[#1d4ed8] hover:bg-blue-100'
+                  ? 'border-[#333333] bg-[#1c1c1c] text-white hover:bg-[#262626]'
+                  : 'border-[#d4d4d4] bg-[#faf9f7] text-[#222222] hover:bg-[#f1f1f1]'
               }`}
             >
               Clear filter
@@ -110,11 +110,11 @@ export function DepartmentHeadcountChart({
                   className={`group block w-full rounded-xl border px-3 py-2 text-left transition-all cursor-pointer ${
                     active
                       ? isDark
-                        ? 'border-[#3b82f6] bg-blue-500/12 shadow-[0_0_0_1px_rgba(59,130,246,0.3)]'
-                        : 'border-[#2563eb] bg-blue-50/90 shadow-[0_0_0_1px_rgba(37,99,235,0.2)]'
+                        ? 'border-white/50 bg-[#222222]'
+                        : 'border-[#111827] bg-[#f4f4f5]'
                       : isDark
-                      ? 'border-transparent hover:border-slate-700/80 hover:bg-slate-900/60'
-                      : 'border-transparent hover:border-slate-200 hover:bg-slate-100/70'
+                      ? 'border-transparent hover:border-[#333333] hover:bg-[#1c1c1c]'
+                      : 'border-transparent hover:border-[#e5e7eb] hover:bg-[#faf9f7]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3 text-xs">
@@ -141,17 +141,21 @@ export function DepartmentHeadcountChart({
                   <div
                     className={`mt-1.5 h-2 w-full overflow-hidden rounded-full ring-1 ring-inset ${
                       isDark
-                        ? 'bg-slate-900/90 ring-slate-800'
-                        : 'bg-slate-200/75 ring-slate-200'
+                        ? 'bg-[#222222] ring-[#2a2a2a]'
+                        : 'bg-[#ebebeb] ring-[#e5e7eb]'
                     }`}
                   >
                     <div
                       className="h-full rounded-full transition-all duration-700 ease-out"
                       style={{
                         width: `${row.barWidth}%`,
-                        background: active
-                          ? 'linear-gradient(90deg, #3b82f6 0%, #ec4899 100%)'
-                          : 'linear-gradient(90deg, #2563eb 0%, #6366f1 65%, #ec4899 100%)',
+                        backgroundColor: isDark
+                          ? active
+                            ? '#ffffff'
+                            : '#a1a1aa'
+                          : active
+                          ? '#111827'
+                          : '#52525b',
                       }}
                     />
                   </div>
@@ -199,9 +203,9 @@ export function AccountLifecycleDonut({
     offset: number;
   }> = useMemo(() => {
     const raw: Array<{ status: UserStatus; label: string; count: number; color: string; gradId: string }> = [
-      { status: 'ACTIVE', label: 'Active', count: counts.active, color: '#22c55e', gradId: 'ring-active' },
-      { status: 'INVITED', label: 'Invited', count: counts.invited, color: '#3b82f6', gradId: 'ring-invited' },
-      { status: 'DISABLED', label: 'Disabled', count: counts.disabled, color: '#64748b', gradId: 'ring-disabled' },
+      { status: 'ACTIVE', label: 'Active', count: counts.active, color: '#15803d', gradId: 'ring-active' },
+      { status: 'INVITED', label: 'Invited', count: counts.invited, color: '#111827', gradId: 'ring-invited' },
+      { status: 'DISABLED', label: 'Disabled', count: counts.disabled, color: '#9ca3af', gradId: 'ring-disabled' },
     ];
     let cumulative = 0;
     return raw.map((item) => {
@@ -226,12 +230,12 @@ export function AccountLifecycleDonut({
       >
         <div
           className={`flex items-start justify-between gap-3 border-b pb-4 ${
-            isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+            isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
           }`}
         >
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#ec4899]">
-              <Pulse size={15} weight="bold" aria-hidden="true" />
+            <div className={`inline-flex items-center gap-2 text-xs font-medium ${isDark ? 'text-[#a1a1aa]' : 'text-[#595959]'}`}>
+              <Pulse size={15} weight="regular" aria-hidden="true" />
               <span>Account posture</span>
             </div>
             <h2
@@ -248,8 +252,8 @@ export function AccountLifecycleDonut({
               onClick={() => onSelectStatus('')}
               className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 isDark
-                  ? 'border-blue-500/35 bg-blue-500/15 text-[#93c5fd] hover:bg-blue-500/25'
-                  : 'border-blue-200 bg-blue-50 text-[#1d4ed8] hover:bg-blue-100'
+                  ? 'border-[#333333] bg-[#1c1c1c] text-white hover:bg-[#262626]'
+                  : 'border-[#d4d4d4] bg-[#faf9f7] text-[#222222] hover:bg-[#f1f1f1]'
               }`}
             >
               Show all
@@ -262,16 +266,16 @@ export function AccountLifecycleDonut({
             <svg viewBox="0 0 132 132" className="h-36 w-36 -rotate-90">
               <defs>
                 <linearGradient id="ring-active" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#34d399" />
-                  <stop offset="100%" stopColor="#16a34a" />
+                  <stop offset="0%" stopColor="#16a34a" />
+                  <stop offset="100%" stopColor="#15803d" />
                 </linearGradient>
                 <linearGradient id="ring-invited" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#60a5fa" />
-                  <stop offset="100%" stopColor="#4f46e5" />
+                  <stop offset="0%" stopColor="#27272a" />
+                  <stop offset="100%" stopColor="#111827" />
                 </linearGradient>
                 <linearGradient id="ring-disabled" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#94a3b8" />
-                  <stop offset="100%" stopColor="#475569" />
+                  <stop offset="0%" stopColor="#a1a1aa" />
+                  <stop offset="100%" stopColor="#71717a" />
                 </linearGradient>
               </defs>
               <circle
@@ -279,7 +283,7 @@ export function AccountLifecycleDonut({
                 cy="66"
                 r={radius}
                 fill="none"
-                stroke={isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(226, 232, 240, 0.95)'}
+                stroke={isDark ? '#262626' : 'rgba(226, 232, 240, 0.95)'}
                 strokeWidth="12"
               />
               {segments.map((seg) =>
@@ -330,11 +334,11 @@ export function AccountLifecycleDonut({
                   className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs transition-all cursor-pointer ${
                     active
                       ? isDark
-                        ? 'border-[#3b82f6] bg-blue-500/12 text-white'
-                        : 'border-[#2563eb] bg-blue-50 text-[#0f172a]'
+                        ? 'border-white/50 bg-[#222222] text-white'
+                        : 'border-[#111827] bg-[#f4f4f5] text-[#111827]'
                       : isDark
-                      ? 'border-slate-800/90 bg-slate-900/50 text-slate-300 hover:border-slate-700 hover:text-white'
-                      : 'border-slate-200 bg-slate-50/75 text-slate-700 hover:border-slate-300 hover:text-[#0f172a]'
+                      ? 'border-[#262626] bg-[#1a1a1a] text-[#d4d4d8] hover:border-[#3f3f46] hover:text-white'
+                      : 'border-[#ebebeb] bg-[#faf9f7] text-[#484848] hover:border-[#d4d4d4] hover:text-[#111827]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 font-semibold">
@@ -355,32 +359,24 @@ export function AccountLifecycleDonut({
 
         <div
           className={`grid grid-cols-3 gap-2 border-t pt-3.5 text-center text-xs ${
-            isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+            isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
           }`}
         >
-          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-slate-900/70' : 'bg-slate-100/80'}`}>
-            <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Officers</p>
-            <p className={`mt-0.5 font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
+          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-[#1c1c1c]' : 'bg-[#faf9f7]'}`}>
+            <p className={`text-[11px] ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>Officers</p>
+            <p className={`mt-0.5 font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#222222]'}`}>
               {officersCount}
             </p>
           </div>
-          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-slate-900/70' : 'bg-slate-100/80'}`}>
-            <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Dept Heads</p>
-            <p
-              className={`mt-0.5 font-bold tabular-nums ${
-                isDark ? 'text-[#60a5fa]' : 'text-[#2563eb]'
-              }`}
-            >
+          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-[#1c1c1c]' : 'bg-[#faf9f7]'}`}>
+            <p className={`text-[11px] ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>Dept Heads</p>
+            <p className={`mt-0.5 font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#222222]'}`}>
               {headsCount}
             </p>
           </div>
-          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-slate-900/70' : 'bg-slate-100/80'}`}>
-            <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Sys Admins</p>
-            <p
-              className={`mt-0.5 font-bold tabular-nums ${
-                isDark ? 'text-[#f472b6]' : 'text-[#db2777]'
-              }`}
-            >
+          <div className={`rounded-lg px-2 py-2 ${isDark ? 'bg-[#1c1c1c]' : 'bg-[#faf9f7]'}`}>
+            <p className={`text-[11px] ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>Sys Admins</p>
+            <p className={`mt-0.5 font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#222222]'}`}>
               {sysAdminCount}
             </p>
           </div>
@@ -457,12 +453,12 @@ export function QuarantineTimelineChart({ docs }: { docs: DocumentRecord[] }) {
       <div className={`${isDark ? 'sdss-admin-card' : 'sdss-glass-card'} p-5 sm:p-6`}>
         <div
           className={`flex flex-wrap items-start justify-between gap-3 border-b pb-4 ${
-            isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+            isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
           }`}
         >
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#3b82f6]">
-              <ShieldCheck size={15} weight="bold" aria-hidden="true" />
+            <div className={`inline-flex items-center gap-2 text-xs font-medium ${isDark ? 'text-[#a1a1aa]' : 'text-[#595959]'}`}>
+              <ShieldCheck size={15} weight="regular" aria-hidden="true" />
               <span>Intake volume & verdict trend</span>
             </div>
             <h2
@@ -495,9 +491,9 @@ export function QuarantineTimelineChart({ docs }: { docs: DocumentRecord[] }) {
             <svg width="240" height="84" viewBox="0 0 240 84" className="opacity-85" aria-hidden="true">
               <defs>
                 <linearGradient id="empty-wave" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.25" />
-                  <stop offset="50%" stopColor="#6366f1" stopOpacity="0.75" />
-                  <stop offset="100%" stopColor="#ec4899" stopOpacity="0.25" />
+                  <stop offset="0%" stopColor="#111827" stopOpacity="0.15" />
+                  <stop offset="50%" stopColor="#111827" stopOpacity="0.55" />
+                  <stop offset="100%" stopColor="#111827" stopOpacity="0.15" />
                 </linearGradient>
               </defs>
               <line
@@ -534,13 +530,11 @@ export function QuarantineTimelineChart({ docs }: { docs: DocumentRecord[] }) {
             <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
               <defs>
                 <linearGradient id="sdss-spline-stroke" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#3b82f6" />
-                  <stop offset="55%" stopColor="#6366f1" />
-                  <stop offset="100%" stopColor="#ec4899" />
+                  <stop offset="0%" stopColor={isDark ? '#ffffff' : '#111827'} />
+                  <stop offset="100%" stopColor={isDark ? '#a1a1aa' : '#52525b'} />
                 </linearGradient>
                 <linearGradient id="sdss-spline-fill" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={isDark ? 'rgba(59, 130, 246, 0.36)' : 'rgba(37, 99, 235, 0.22)'} />
-                  <stop offset="65%" stopColor={isDark ? 'rgba(99, 102, 241, 0.1)' : 'rgba(99, 102, 241, 0.06)'} />
+                  <stop offset="0%" stopColor={isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(17, 24, 39, 0.12)'} />
                   <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
                 </linearGradient>
               </defs>
@@ -617,7 +611,7 @@ export function QuarantineTimelineChart({ docs }: { docs: DocumentRecord[] }) {
                       cy={pt.y}
                       r={isHovered ? 5 : 4}
                       fill={color}
-                      stroke={isDark ? '#090d16' : '#ffffff'}
+                      stroke={isDark ? '#141414' : '#ffffff'}
                       strokeWidth="2"
                     />
                   </g>
@@ -628,8 +622,8 @@ export function QuarantineTimelineChart({ docs }: { docs: DocumentRecord[] }) {
             <div
               className={`mt-2 flex min-h-[28px] items-center justify-between rounded-lg border px-3 py-1.5 text-xs ${
                 isDark
-                  ? 'border-slate-800/90 bg-slate-900/60'
-                  : 'border-slate-200 bg-slate-50/90'
+                  ? 'border-[#262626] bg-[#1a1a1a]'
+                  : 'border-[#ebebeb] bg-[#faf9f7]'
               }`}
             >
               {activePoint ? (
@@ -687,16 +681,16 @@ export function ClamAvPipelineIllustration({
       >
         <div
           className={`border-b pb-4 ${
-            isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+            isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
           }`}
         >
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#ec4899]">
-            <ShieldWarning size={15} weight="bold" aria-hidden="true" />
+          <div className={`inline-flex items-center gap-2 text-xs font-medium ${isDark ? 'text-[#a1a1aa]' : 'text-[#595959]'}`}>
+            <ShieldWarning size={15} weight="regular" aria-hidden="true" />
             <span>Quarantine topology</span>
           </div>
           <h2
             className={`mt-1 text-base font-bold tracking-tight ${
-              isDark ? 'text-white' : 'text-[#0f172a]'
+              isDark ? 'text-white' : 'text-[#222222]'
             }`}
           >
             TCP INSTREAM isolation path
@@ -706,8 +700,8 @@ export function ClamAvPipelineIllustration({
         <div
           className={`my-4 rounded-xl border p-3.5 ${
             isDark
-              ? 'border-slate-800/90 bg-[#090d16]/90'
-              : 'border-slate-200 bg-slate-50/90'
+              ? 'border-[#262626] bg-[#0e0e0e]'
+              : 'border-[#ebebeb] bg-[#faf9f7]'
           }`}
         >
           <svg
@@ -718,16 +712,16 @@ export function ClamAvPipelineIllustration({
           >
             <defs>
               <linearGradient id="pipe-blue" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#3b82f6" />
-                <stop offset="100%" stopColor="#818cf8" />
+                <stop offset="0%" stopColor="#52525b" />
+                <stop offset="100%" stopColor="#111827" />
               </linearGradient>
               <linearGradient id="pipe-green" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#3b82f6" />
-                <stop offset="100%" stopColor="#22c55e" />
+                <stop offset="0%" stopColor="#111827" />
+                <stop offset="100%" stopColor="#16a34a" />
               </linearGradient>
               <linearGradient id="pipe-red" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#f59e0b" />
-                <stop offset="100%" stopColor="#ef4444" />
+                <stop offset="0%" stopColor="#d97706" />
+                <stop offset="100%" stopColor="#dc2626" />
               </linearGradient>
             </defs>
 
@@ -742,7 +736,7 @@ export function ClamAvPipelineIllustration({
               width="88"
               height="60"
               rx="12"
-              fill={isDark ? '#0f172a' : '#fffbeb'}
+              fill={isDark ? '#1c1c1c' : '#fffbeb'}
               stroke="#f59e0b"
               strokeOpacity="0.65"
             />
@@ -760,30 +754,30 @@ export function ClamAvPipelineIllustration({
               width="84"
               height="72"
               rx="14"
-              fill={isDark ? '#172554' : '#2563eb'}
-              stroke={isDark ? '#60a5fa' : '#1d4ed8'}
+              fill="#111827"
+              stroke="#111827"
               strokeWidth="1.5"
             />
-            <text x="180" y="72" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="800">
+            <text x="180" y="72" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
               ClamAV
             </text>
-            <text x="180" y="89" textAnchor="middle" fill={isDark ? '#93c5fd' : '#dbeafe'} fontSize="10" fontFamily="monospace">
+            <text x="180" y="89" textAnchor="middle" fill="#d4d4d8" fontSize="10" fontFamily="monospace">
               TCP :3310
             </text>
 
-            {/* Node 3A: uploads/ */}
+            {/* Node 3A: clean/ */}
             <rect
               x="264"
               y="12"
               width="88"
               height="48"
               rx="11"
-              fill={isDark ? '#052e16' : '#ecfdf5'}
+              fill={isDark ? '#14261c' : '#ecfdf5'}
               stroke="#22c55e"
               strokeOpacity="0.65"
             />
             <text x="308" y="33" textAnchor="middle" fill={isDark ? '#4ade80' : '#15803d'} fontSize="11" fontWeight="700">
-              uploads/
+              clean/
             </text>
             <text x="308" y="48" textAnchor="middle" fill={isDark ? '#e2e8f0' : '#334155'} fontSize="10" fontWeight="600">
               {cleanCount} clean

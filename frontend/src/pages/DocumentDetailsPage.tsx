@@ -1,24 +1,24 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-
 import {
   ArrowLeft,
   ArrowsClockwise,
+  CaretDown,
+  CaretUp,
   Check,
   Copy,
   DownloadSimple,
-  FileText,
   LinkSimple,
   Lock,
   PencilSimple,
+  Plus,
   ShieldCheck,
   Trash,
 } from "@phosphor-icons/react";
 
 import { listCollections, type CollectionSummary } from "../api/access";
 import { ApiError } from "../api/client";
-
 import {
   createDocumentLink,
   deleteDocument,
@@ -28,8 +28,8 @@ import {
   formatDateTime,
   getDocument,
   listDocumentLinks,
-  retryExtractionDocument,
   rescanDocument,
+  retryExtractionDocument,
   updateDocument,
   type DocumentLinkRecord,
   type DocumentRecord,
@@ -38,12 +38,10 @@ import {
 
 import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
-
 import {
   DocumentProcessingTimeline,
   buildDocumentTimeline,
 } from "../components/DocumentProcessingTimeline";
-
 import { useTheme } from "../theme/ThemeContext";
 
 const STATUS_LABELS: Record<DocumentStatus, string> = {
@@ -53,53 +51,30 @@ const STATUS_LABELS: Record<DocumentStatus, string> = {
   RECEIVED: "Received",
 };
 
-const STATUS_MESSAGES: Record<DocumentStatus, string> = {
-  ACCEPTED:
-    "This document passed malware scanning and has been moved to the clean vault.",
-
-  PENDING_SCAN:
-    "This document remains in quarantine until malware scanning is completed.",
-
-  REJECTED:
-    "This document failed malware scanning. The rejected file is not available for download.",
-
-  RECEIVED:
-    "This document has been received and is awaiting security verification.",
+const STATUS_STYLES_LIGHT: Record<DocumentStatus, string> = {
+  ACCEPTED: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  PENDING_SCAN: "border-amber-200 bg-amber-50 text-amber-800",
+  REJECTED: "border-red-200 bg-red-50 text-red-700",
+  RECEIVED: "border-[#e5e7eb] bg-[#faf9f7] text-[#484848]",
 };
 
-interface MetadataItemProps {
-  label: string;
-  value?: string | null;
-  mono?: boolean;
-  isDark: boolean;
-}
+const STATUS_STYLES_DARK: Record<DocumentStatus, string> = {
+  ACCEPTED: "border-emerald-500/35 bg-emerald-500/15 text-emerald-300",
+  PENDING_SCAN: "border-amber-500/35 bg-amber-500/15 text-amber-300",
+  REJECTED: "border-red-500/35 bg-red-500/15 text-red-300",
+  RECEIVED: "border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]",
+};
 
-function MetadataItem({
-  label,
-  value,
-  mono = false,
-  isDark,
-}: MetadataItemProps) {
-  return (
-    <div className="min-w-0">
-      <dt
-        className={`text-xs font-medium ${
-          isDark ? "text-slate-400" : "text-slate-500"
-        }`}
-      >
-        {label}
-      </dt>
-
-      <dd
-        className={`mt-1.5 break-words text-sm ${
-          mono ? "break-all font-mono text-xs" : "font-medium"
-        }`}
-      >
-        {value || "Not provided"}
-      </dd>
-    </div>
-  );
-}
+const DOCUMENT_TYPES = [
+  { value: "", label: "Unspecified" },
+  { value: "CONTRACT", label: "Contract" },
+  { value: "INVOICE", label: "Invoice" },
+  { value: "PURCHASE_ORDER", label: "Purchase Order" },
+  { value: "TENDER", label: "Tender" },
+  { value: "HR_LETTER", label: "HR Letter" },
+  { value: "SITE_DOCUMENT", label: "Site Document" },
+  { value: "OTHER", label: "Other" },
+];
 
 export function DocumentDetailsPage() {
   const { id } = useParams();
@@ -124,14 +99,15 @@ export function DocumentDetailsPage() {
   const [copiedText, setCopiedText] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Attach-by-reference link form
+  const [showLinkForm, setShowLinkForm] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
+
   const [linkSystemName, setLinkSystemName] = useState("");
   const [linkRecordNumber, setLinkRecordNumber] = useState("");
   const [linkNote, setLinkNote] = useState("");
   const [savingLink, setSavingLink] = useState(false);
   const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
 
-  // Collection MANAGE edit / move / delete controls
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDocType, setEditDocType] = useState("");
@@ -140,7 +116,6 @@ export function DocumentDetailsPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingDoc, setDeletingDoc] = useState(false);
 
-  // Load document details
   useEffect(() => {
     if (!id) {
       setError("Document ID is missing.");
@@ -149,7 +124,6 @@ export function DocumentDetailsPage() {
     }
 
     let active = true;
-
     setLoading(true);
     setError(null);
     setActionError(null);
@@ -176,9 +150,7 @@ export function DocumentDetailsPage() {
         }
       })
       .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       });
 
     return () => {
@@ -186,30 +158,6 @@ export function DocumentDetailsPage() {
     };
   }, [id, refreshKey]);
 
-  // Download accepted documents only
-  async function handleDownload() {
-    if (!doc || downloading) return;
-
-    if (!doc.downloadable || doc.status !== "ACCEPTED") {
-      setActionError("This document is not available for download.");
-      return;
-    }
-
-    setDownloading(true);
-    setActionError(null);
-
-    try {
-      await downloadDocumentFile(doc.id, doc.originalFileName);
-    } catch (err: unknown) {
-      setActionError(
-        err instanceof ApiError ? err.message : "Document download failed.",
-      );
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  // Load collections to check whether caller holds MANAGE permission for rescan
   useEffect(() => {
     let active = true;
     listCollections()
@@ -222,7 +170,7 @@ export function DocumentDetailsPage() {
         setManagedCollectionCodes(new Set(managed.map((col) => col.code)));
       })
       .catch(() => {
-        // Ignore; backend enforces rescan authorization regardless
+        // Backend enforces authorization
       });
     return () => {
       active = false;
@@ -234,10 +182,27 @@ export function DocumentDetailsPage() {
   );
 
   const canRescan = Boolean(
-    doc &&
-      doc.status === "PENDING_SCAN" &&
-      (isAdmin || canManage),
+    doc && doc.status === "PENDING_SCAN" && (isAdmin || canManage),
   );
+
+  async function handleDownload() {
+    if (!doc || downloading) return;
+    if (!doc.downloadable || doc.status !== "ACCEPTED") {
+      setActionError("This document is not available for download.");
+      return;
+    }
+    setDownloading(true);
+    setActionError(null);
+    try {
+      await downloadDocumentFile(doc.id, doc.originalFileName);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Document download failed.",
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   async function handleCopyExtractedText() {
     if (!doc?.extractedText) return;
@@ -267,6 +232,7 @@ export function DocumentDetailsPage() {
       setLinkSystemName("");
       setLinkRecordNumber("");
       setLinkNote("");
+      setShowLinkForm(false);
       setActionNotice(
         `Attached to ${created.systemName} record ${created.recordNumber}.`,
       );
@@ -345,19 +311,12 @@ export function DocumentDetailsPage() {
     }
   }
 
-  // Retry malware scanning
   async function handleRescan() {
-    if (!doc || !canRescan || rescanning) {
-      return;
-    }
-
+    if (!doc || !canRescan || rescanning) return;
     setRescanning(true);
     setActionError(null);
-
     try {
       await rescanDocument(doc.id);
-
-      // Reload through normal backend authorization.
       setRefreshKey((previous) => previous + 1);
     } catch (err: unknown) {
       setActionError(
@@ -368,18 +327,12 @@ export function DocumentDetailsPage() {
     }
   }
 
-  // Preserve existing text extraction retry functionality
   async function handleRetryExtraction() {
-    if (!doc || extracting || doc.status !== "ACCEPTED") {
-      return;
-    }
-
+    if (!doc || extracting || doc.status !== "ACCEPTED") return;
     setExtracting(true);
     setActionError(null);
-
     try {
       await retryExtractionDocument(doc.id);
-
       setRefreshKey((previous) => previous + 1);
     } catch (err: unknown) {
       setActionError(
@@ -390,188 +343,136 @@ export function DocumentDetailsPage() {
     }
   }
 
-  // Theme styles
-  const cardClass = `rounded-xl border p-5 sm:p-6 ${
-    isDark
-      ? "border-slate-800 bg-slate-900 text-slate-100"
-      : "border-slate-200 bg-white text-slate-900"
-  }`;
+  const surface = isDark
+    ? "border-[#262626] bg-[#141414] text-[#fafafa]"
+    : "border-[#ebebeb] bg-white text-[#222222]";
+  const insetBox = isDark
+    ? "border-[#2a2a2a] bg-[#0e0e0e] text-[#f4f4f5]"
+    : "border-[#ebebeb] bg-[#faf9f7] text-[#222222]";
+  const primaryText = isDark ? "text-white" : "text-[#222222]";
+  const mutedText = isDark ? "text-[#a1a1aa]" : "text-[#6a6a6a]";
+  const divider = isDark ? "border-[#262626]" : "border-[#ebebeb]";
+  const divideY = isDark ? "divide-[#262626]" : "divide-[#ebebeb]";
+  const statusStyles = isDark ? STATUS_STYLES_DARK : STATUS_STYLES_LIGHT;
 
-  const mutedClass = isDark ? "text-slate-400" : "text-slate-500";
+  const inputClass = isDark
+    ? "mt-1 h-9 w-full rounded-lg border border-[#333333] bg-[#0e0e0e] px-3 text-sm text-white placeholder:text-[#71717a] outline-none focus:border-[#a1a1aa]"
+    : "mt-1 h-9 w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-sm text-[#222222] outline-none focus:border-[#111827]";
 
-  const borderClass = isDark ? "border-slate-800" : "border-slate-200";
+  const secondaryBtn = isDark
+    ? "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#333333] bg-[#1c1c1c] px-3 text-xs font-medium text-[#f4f4f5] transition-colors hover:border-[#52525b] hover:bg-[#262626] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+    : "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#dddddd] bg-white px-3 text-xs font-medium text-[#222222] transition-colors hover:border-[#222222] hover:bg-[#faf9f7] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer";
 
-  const secondaryBtn = `inline-flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-    isDark
-      ? "border-slate-700 text-slate-200 hover:bg-slate-800"
-      : "border-slate-300 text-slate-700 hover:bg-slate-100"
-  }`;
+  const extractionMethodLabel =
+    doc?.extractionMethod === "TIKA"
+      ? "Digital text"
+      : doc?.extractionMethod === "TESSERACT_OCR"
+        ? "OCR text"
+        : doc?.extractionMethod === "PENDING"
+          ? "Pending"
+          : doc?.extractionMethod === "FAILED"
+            ? "Failed"
+            : null;
 
-  const primaryBtn = `inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-    isDark
-      ? "bg-slate-100 text-slate-900 hover:bg-white"
-      : "bg-slate-900 text-white hover:bg-slate-700"
-  }`;
-
-  const statusStyles: Record<DocumentStatus, string> = {
-    ACCEPTED: isDark
-      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-      : "border-emerald-200 bg-emerald-50 text-emerald-700",
-
-    PENDING_SCAN: isDark
-      ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-      : "border-amber-200 bg-amber-50 text-amber-700",
-
-    REJECTED: isDark
-      ? "border-red-500/30 bg-red-500/10 text-red-400"
-      : "border-red-200 bg-red-50 text-red-700",
-
-    RECEIVED: isDark
-      ? "border-slate-700 bg-slate-800 text-slate-300"
-      : "border-slate-200 bg-slate-100 text-slate-600",
-  };
-
-  const canDownload = doc?.status === "ACCEPTED" && doc.downloadable;
-
-  const busy = rescanning || extracting || downloading;
+  const timelineStages = doc ? buildDocumentTimeline(doc) : [];
+  const completedStages = timelineStages.filter(
+    (s) => s.state === "Completed" || s.state === "Skipped",
+  ).length;
 
   return (
     <AppShell
-      eyebrow="Quarantine Inspection Record"
-      title={doc ? doc.title || doc.originalFileName : "Document inspection"}
+      title={doc ? doc.title || doc.originalFileName : "Document details"}
       description={
         doc
-          ? `Submission reference ${doc.referenceCode}`
-          : "Document metadata and security verification record."
+          ? `${doc.collectionName || "Library"} - ${doc.referenceCode}`
+          : "Inspect extracted text, key metadata, and verification status."
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/documents" className={secondaryBtn}>
-            <ArrowLeft size={15} />
-            Back to documents
+          <Link to="/documents" className={`${secondaryBtn} no-underline`}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            Documents
           </Link>
 
           {doc && (
-            <button
-              type="button"
-              disabled={busy || loading}
-              onClick={() => setRefreshKey((previous) => previous + 1)}
-              className={secondaryBtn}
-            >
-              <ArrowsClockwise size={15} />
-              Refresh
-            </button>
-          )}
+            <>
+              <span
+                className={`inline-flex h-9 items-center rounded-lg border px-3 text-xs font-medium ${statusStyles[doc.status]}`}
+              >
+                {STATUS_LABELS[doc.status]}
+              </span>
 
-          {canRescan && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleRescan()}
-              className={secondaryBtn}
-            >
-              <ArrowsClockwise
-                size={15}
-                className={rescanning ? "animate-spin" : ""}
-              />
+              {canRescan && (
+                <button
+                  type="button"
+                  disabled={rescanning}
+                  onClick={() => void handleRescan()}
+                  className={secondaryBtn}
+                >
+                  <ArrowsClockwise
+                    size={14}
+                    className={rescanning ? "animate-spin" : ""}
+                    aria-hidden="true"
+                  />
+                  {rescanning ? "Scanning..." : "Rescan"}
+                </button>
+              )}
 
-              {rescanning ? "Scanning..." : "Retry ClamAV scan"}
-            </button>
-          )}
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setEditing((v) => !v)}
+                  className={secondaryBtn}
+                >
+                  <PencilSimple size={14} aria-hidden="true" />
+                  {editing ? "Close edit" : "Edit"}
+                </button>
+              )}
 
-          {doc?.status === "ACCEPTED" && doc.extractionMethod === "PENDING" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleRetryExtraction()}
-              className={secondaryBtn}
-            >
-              <ArrowsClockwise
-                size={15}
-                className={extracting ? "animate-spin" : ""}
-              />
-
-              {extracting ? "Retrying extraction..." : "Retry text extraction"}
-            </button>
-          )}
-
-          {doc && canManage && (
-            <button
-              type="button"
-              disabled={busy || deletingDoc}
-              onClick={() => {
-                setEditing((prev) => !prev);
-                setActionError(null);
-                setActionNotice(null);
-              }}
-              className={secondaryBtn}
-            >
-              <PencilSimple size={15} />
-              {editing ? "Close editor" : "Manage"}
-            </button>
-          )}
-
-          {doc && (
-            <button
-              type="button"
-              disabled={!canDownload || busy}
-              onClick={() => void handleDownload()}
-              className={primaryBtn}
-            >
-              {canDownload ? <DownloadSimple size={16} /> : <Lock size={16} />}
-
-              {downloading
-                ? "Downloading..."
-                : canDownload
-                  ? "Download verified file"
-                  : "Download blocked"}
-            </button>
+              <button
+                type="button"
+                disabled={!doc.downloadable || doc.status !== "ACCEPTED" || downloading}
+                onClick={() => void handleDownload()}
+                className="sdss-btn-3d h-9 px-4 text-xs"
+              >
+                {doc.downloadable && doc.status === "ACCEPTED" ? (
+                  <DownloadSimple size={15} aria-hidden="true" />
+                ) : (
+                  <Lock size={14} aria-hidden="true" />
+                )}
+                {downloading ? "Downloading..." : "Download"}
+              </button>
+            </>
           )}
         </div>
       }
     >
       {loading ? (
-        /* Loading state */
         <div
           role="status"
-          className={`${cardClass} flex items-center gap-3 text-sm ${mutedClass}`}
+          className={`flex items-center gap-3 rounded-xl border p-8 text-sm ${surface} ${mutedText}`}
         >
-          <ArrowsClockwise size={20} className="animate-spin" />
-          Loading document details...
+          <ArrowsClockwise size={17} className="animate-spin" aria-hidden="true" />
+          Loading document...
         </div>
       ) : error || !doc ? (
-        /* Error state */
-        <div className={`${cardClass} space-y-4`}>
-          <p
-            role="alert"
-            className={`text-sm ${isDark ? "text-red-300" : "text-red-700"}`}
-          >
+        <div className={`space-y-4 rounded-xl border p-8 text-center ${surface}`}>
+          <p role="alert" className={`text-sm font-medium ${primaryText}`}>
             {error || "Document not found."}
           </p>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setRefreshKey((previous) => previous + 1)}
-              className={secondaryBtn}
-            >
-              Try again
-            </button>
-
-            <Link to="/documents" className={secondaryBtn}>
-              Back to documents
-            </Link>
-          </div>
+          <Link to="/documents" className="sdss-btn-3d-secondary inline-flex h-9 px-4 text-xs no-underline">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to documents
+          </Link>
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Action errors */}
+        <div className="space-y-5">
           {actionError && (
             <div
               role="alert"
-              className={`rounded-lg border p-4 text-sm ${
+              className={`rounded-xl border px-4 py-3 text-sm ${
                 isDark
-                  ? "border-red-500/30 bg-red-500/10 text-red-300"
+                  ? "border-red-500/35 bg-red-500/15 text-red-300"
                   : "border-red-200 bg-red-50 text-red-700"
               }`}
             >
@@ -579,251 +480,11 @@ export function DocumentDetailsPage() {
             </div>
           )}
 
-          {/* Document overview */}
-          <section className={cardClass}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-start gap-4">
-                <div
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border ${
-                    isDark
-                      ? "border-slate-700 bg-slate-950"
-                      : "border-slate-200 bg-slate-50"
-                  }`}
-                >
-                  <FileText size={25} />
-                </div>
-
-                <div className="min-w-0">
-                  <h2 className="break-words text-lg font-semibold">
-                    {doc.title || doc.originalFileName}
-                  </h2>
-
-                  <p className={`mt-1 break-all text-sm ${mutedClass}`}>
-                    {doc.originalFileName}
-                  </p>
-
-                  <p className={`mt-1 text-xs ${mutedClass}`}>
-                    {formatBytes(doc.sizeBytes)}
-                    {" · "}
-                    {doc.fileExtension.toUpperCase()}
-                  </p>
-                </div>
-              </div>
-
-              <span
-                className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-medium ${statusStyles[doc.status]}`}
-              >
-                {STATUS_LABELS[doc.status]}
-              </span>
-            </div>
-
-            <div
-              className={`mt-5 flex items-start gap-3 rounded-lg border p-4 text-sm ${statusStyles[doc.status]}`}
-            >
-              {doc.status === "ACCEPTED" ? (
-                <ShieldCheck size={21} className="shrink-0" />
-              ) : (
-                <Lock size={21} className="shrink-0" />
-              )}
-
-              <div>
-                <p className="font-medium">{STATUS_LABELS[doc.status]}</p>
-
-                <p className="mt-1">{STATUS_MESSAGES[doc.status]}</p>
-              </div>
-            </div>
-          </section>
-
-          {/* Metadata and security information */}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            {/* Document metadata */}
-            <section className={cardClass}>
-              <h2 className="text-lg font-semibold">Document metadata</h2>
-
-              <p className={`mt-1 text-sm ${mutedClass}`}>
-                Collection, ownership and submission information.
-              </p>
-
-              <dl className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <MetadataItem
-                  label="Document title"
-                  value={doc.title || doc.originalFileName}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Document type"
-                  value={doc.documentType?.replaceAll("_", " ")}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Collection"
-                  value={doc.collectionName}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Collection code"
-                  value={doc.collectionCode}
-                  mono
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Submission reference"
-                  value={doc.referenceCode}
-                  mono
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="External reference"
-                  value={doc.externalReference}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Submitted by"
-                  value={doc.ownerName || doc.apiClientName}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Department"
-                  value={doc.ownerDepartment}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Source system"
-                  value={doc.apiClientName || "Direct user submission"}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Subject user ID"
-                  value={doc.subjectUserId}
-                  mono
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Submitted at"
-                  value={formatDateTime(doc.createdAt)}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Last updated"
-                  value={formatDateTime(doc.updatedAt)}
-                  isDark={isDark}
-                />
-              </dl>
-            </section>
-
-            {/* Security and storage information */}
-            <section className={cardClass}>
-              <h2 className="text-lg font-semibold">Security and storage</h2>
-
-              <p className={`mt-1 text-sm ${mutedClass}`}>
-                Malware verification and secure storage information.
-              </p>
-
-              <dl className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <MetadataItem
-                  label="Document status"
-                  value={doc.status}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Malware scan status"
-                  value={doc.scanStatus}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Storage zone"
-                  value={
-                    doc.storageZone === "CLEAN_VAULT"
-                      ? "Clean vault"
-                      : doc.storageZone === "PURGED"
-                        ? "Purged"
-                        : "Quarantine"
-                  }
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Download access"
-                  value={canDownload ? "Available" : "Blocked"}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="File size"
-                  value={formatBytes(doc.sizeBytes)}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="MIME type"
-                  value={doc.mimeType}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="File extension"
-                  value={doc.fileExtension}
-                  isDark={isDark}
-                />
-
-                <MetadataItem
-                  label="Extraction method"
-                  value={doc.extractionMethod}
-                  isDark={isDark}
-                />
-
-                <div className="sm:col-span-2">
-                  <MetadataItem
-                    label="Scan details"
-                    value={doc.scanDetails}
-                    isDark={isDark}
-                  />
-                </div>
-              </dl>
-
-              {/* SHA-256 checksum */}
-              <div className={`mt-6 border-t pt-5 ${borderClass}`}>
-                <h3 className="text-sm font-semibold">SHA-256 checksum</h3>
-
-                <p className={`mt-1 text-xs ${mutedClass}`}>
-                  Digital fingerprint calculated from the submitted file.
-                </p>
-
-                <div
-                  className={`mt-3 rounded-lg border p-3 ${
-                    isDark
-                      ? "border-slate-700 bg-slate-950"
-                      : "border-slate-200 bg-slate-50"
-                  }`}
-                >
-                  <code className="block break-all text-xs leading-relaxed">
-                    {doc.checksum || "Checksum not available"}
-                  </code>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* Action feedback */}
           {actionNotice && (
             <div
-              role="status"
-              className={`rounded-lg border px-4 py-3 text-sm ${
+              className={`rounded-xl border px-4 py-3 text-sm ${
                 isDark
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
                   : "border-emerald-200 bg-emerald-50 text-emerald-800"
               }`}
             >
@@ -831,106 +492,130 @@ export function DocumentDetailsPage() {
             </div>
           )}
 
-          {/* Collection MANAGE panel (edit metadata, move between MANAGE collections, or delete) */}
+          {/* 1. Compact Summary Metadata Strip */}
+          <section className={`rounded-xl border px-5 py-4 ${surface}`}>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
+              <div className="min-w-0">
+                <dt className={`text-[11px] font-medium ${mutedText}`}>Collection</dt>
+                <dd className={`mt-0.5 truncate text-sm font-semibold ${primaryText}`}>
+                  {doc.collectionName || "Not assigned"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className={`text-[11px] font-medium ${mutedText}`}>Reference</dt>
+                <dd className={`mt-0.5 truncate font-mono text-xs font-medium ${primaryText}`}>
+                  {doc.referenceCode}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className={`text-[11px] font-medium ${mutedText}`}>External ref / PO</dt>
+                <dd className={`mt-0.5 truncate font-mono text-xs font-medium ${primaryText}`}>
+                  {doc.externalReference || "-"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className={`text-[11px] font-medium ${mutedText}`}>Submitted by</dt>
+                <dd className={`mt-0.5 truncate text-sm font-medium ${primaryText}`}>
+                  {doc.ownerName || doc.apiClientName || "-"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className={`text-[11px] font-medium ${mutedText}`}>File</dt>
+                <dd className={`mt-0.5 truncate text-sm font-medium tabular-nums ${primaryText}`}>
+                  {doc.fileExtension || "FILE"} ({formatBytes(doc.sizeBytes)})
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* Inline Edit Panel */}
           {editing && canManage && (
-            <section className={cardClass}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold">Manage document</h2>
-                  <p className={`mt-1 text-sm ${mutedClass}`}>
-                    Edit metadata, move to another collection you manage, or remove this record.
-                  </p>
-                </div>
+            <section
+              className={`rounded-xl border p-5 ${
+                isDark ? "border-[#52525b] bg-[#141414]" : "border-[#222222] bg-white"
+              }`}
+            >
+              <div className={`flex items-center justify-between gap-3 border-b pb-3 ${divider}`}>
+                <h2 className={`text-sm font-semibold ${primaryText}`}>
+                  Edit metadata or move collection
+                </h2>
                 <button
                   type="button"
                   disabled={deletingDoc}
                   onClick={() => void handleDeleteDocument()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? "border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                      : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                  }`}
                 >
-                  <Trash size={14} />
+                  <Trash size={13} aria-hidden="true" />
                   {deletingDoc ? "Deleting..." : "Delete document"}
                 </button>
               </div>
 
-              <form onSubmit={handleSaveEdit} className="mt-5 space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="edit-title" className="text-xs font-medium">
-                      Document title
-                    </label>
-                    <input
-                      id="edit-title"
-                      type="text"
-                      maxLength={255}
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                        isDark
-                          ? "border-slate-700 bg-slate-950 text-slate-100"
-                          : "border-slate-300 bg-white text-slate-900"
-                      }`}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="edit-type" className="text-xs font-medium">
-                      Document type
-                    </label>
-                    <input
-                      id="edit-type"
-                      type="text"
-                      maxLength={80}
-                      value={editDocType}
-                      onChange={(e) => setEditDocType(e.target.value)}
-                      placeholder="e.g. CONTRACT, INVOICE"
-                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                        isDark
-                          ? "border-slate-700 bg-slate-950 text-slate-100"
-                          : "border-slate-300 bg-white text-slate-900"
-                      }`}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="edit-ref" className="text-xs font-medium">
-                      External reference
-                    </label>
-                    <input
-                      id="edit-ref"
-                      type="text"
-                      maxLength={120}
-                      value={editExternalRef}
-                      onChange={(e) => setEditExternalRef(e.target.value)}
-                      placeholder="Deal, invoice, or PO number"
-                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                        isDark
-                          ? "border-slate-700 bg-slate-950 text-slate-100"
-                          : "border-slate-300 bg-white text-slate-900"
-                      }`}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="edit-collection" className="text-xs font-medium">
-                      Collection (requires MANAGE on both collections to move)
-                    </label>
-                    <select
-                      id="edit-collection"
-                      disabled={doc.status !== "ACCEPTED" || managedCollections.length <= 1}
-                      value={editCollectionCode}
-                      onChange={(e) => setEditCollectionCode(e.target.value)}
-                      className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 disabled:opacity-60 ${
-                        isDark
-                          ? "border-slate-700 bg-slate-950 text-slate-100"
-                          : "border-slate-300 bg-white text-slate-900"
-                      }`}
-                    >
-                      {managedCollections.map((col) => (
-                        <option key={col.id} value={col.code}>
-                          {col.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <form onSubmit={handleSaveEdit} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="edit-title" className={`text-xs font-medium ${primaryText}`}>
+                    Title
+                  </label>
+                  <input
+                    id="edit-title"
+                    type="text"
+                    maxLength={255}
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className={inputClass}
+                  />
                 </div>
-                <div className="flex items-center justify-end gap-2">
+                <div>
+                  <label htmlFor="edit-type" className={`text-xs font-medium ${primaryText}`}>
+                    Document type
+                  </label>
+                  <select
+                    id="edit-type"
+                    value={editDocType}
+                    onChange={(e) => setEditDocType(e.target.value)}
+                    className={inputClass}
+                  >
+                    {DOCUMENT_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="edit-ref" className={`text-xs font-medium ${primaryText}`}>
+                    External reference
+                  </label>
+                  <input
+                    id="edit-ref"
+                    type="text"
+                    maxLength={120}
+                    value={editExternalRef}
+                    onChange={(e) => setEditExternalRef(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="edit-collection" className={`text-xs font-medium ${primaryText}`}>
+                    Collection
+                  </label>
+                  <select
+                    id="edit-collection"
+                    value={editCollectionCode}
+                    onChange={(e) => setEditCollectionCode(e.target.value)}
+                    className={inputClass}
+                  >
+                    {managedCollections.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center justify-end gap-2 sm:col-span-2">
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
@@ -941,7 +626,7 @@ export function DocumentDetailsPage() {
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className={primaryBtn}
+                    className="sdss-btn-3d h-9 px-4 text-xs"
                   >
                     {savingEdit ? "Saving..." : "Save changes"}
                   </button>
@@ -950,167 +635,27 @@ export function DocumentDetailsPage() {
             </section>
           )}
 
-          {/* Existing processing timeline */}
-          <section className={cardClass}>
-            <h2 className="text-lg font-semibold">
-              Document processing timeline
-            </h2>
-
-            <p className={`mb-5 mt-1 text-sm ${mutedClass}`}>
-              Follow the document from submission through security verification.
-            </p>
-
-            <DocumentProcessingTimeline
-              stages={buildDocumentTimeline(doc)}
-              theme={theme}
-            />
-          </section>
-
-          {/* Linked business records (UC-C: attach by reference without duplicating files) */}
-          <section className={cardClass}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">Linked business records</h2>
-                <p className={`mt-1 text-sm ${mutedClass}`}>
-                  Attach this stored document to purchase orders, deals, or invoices by reference without creating a second copy. Links never grant document access.
-                </p>
-              </div>
-              <span className={`text-xs font-medium tabular-nums ${mutedClass}`}>
-                {links.length} link{links.length === 1 ? "" : "s"}
-              </span>
-            </div>
-
-            {links.length === 0 ? (
-              <div
-                className={`mt-5 rounded-lg border p-4 text-sm ${borderClass} ${mutedClass}`}
-              >
-                No business records linked yet.
-              </div>
-            ) : (
-              <ul
-                className={`mt-5 divide-y rounded-lg border ${borderClass} ${
-                  isDark ? "divide-slate-800" : "divide-slate-200"
-                }`}
-              >
-                {links.map((link) => (
-                  <li
-                    key={link.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+          {/* 2. Extracted Text Hero Card */}
+          <section className={`rounded-xl border ${surface}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5 ${divider}`}>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className={`text-sm font-semibold ${primaryText}`}>Extracted text</h2>
+                {extractionMethodLabel && (
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                      isDark
+                        ? "border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]"
+                        : "border-[#e5e7eb] bg-[#faf9f7] text-[#484848]"
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <LinkSimple size={15} className={mutedClass} />
-                        <span className="font-medium">{link.systemName}</span>
-                        <code
-                          className={`rounded border px-2 py-0.5 font-mono text-xs ${borderClass}`}
-                        >
-                          {link.recordNumber}
-                        </code>
-                      </div>
-                      {link.note && (
-                        <p className={`mt-1 text-xs ${mutedClass}`}>{link.note}</p>
-                      )}
-                      <p className={`mt-1 text-xs ${mutedClass}`}>
-                        Linked by {link.createdByActor} on {formatDateTime(link.createdAt)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={removingLinkId === link.id}
-                      onClick={() => void handleDeleteLink(link)}
-                      className={secondaryBtn}
-                    >
-                      <Trash size={14} />
-                      {removingLinkId === link.id ? "Removing..." : "Remove"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {doc.status === "ACCEPTED" ? (
-              <form
-                onSubmit={handleCreateLink}
-                className={`mt-5 grid grid-cols-1 gap-3 border-t pt-5 sm:grid-cols-4 sm:items-end ${borderClass}`}
-              >
-                <div>
-                  <label htmlFor="link-system" className="text-xs font-medium">
-                    System name
-                  </label>
-                  <input
-                    id="link-system"
-                    required
-                    maxLength={120}
-                    value={linkSystemName}
-                    onChange={(e) => setLinkSystemName(e.target.value)}
-                    placeholder="Procurement System"
-                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                      isDark
-                        ? "border-slate-700 bg-slate-950 text-slate-100"
-                        : "border-slate-300 bg-white text-slate-900"
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="link-record" className="text-xs font-medium">
-                    Record number
-                  </label>
-                  <input
-                    id="link-record"
-                    required
-                    maxLength={120}
-                    value={linkRecordNumber}
-                    onChange={(e) => setLinkRecordNumber(e.target.value)}
-                    placeholder="PO-2026-114"
-                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                      isDark
-                        ? "border-slate-700 bg-slate-950 text-slate-100"
-                        : "border-slate-300 bg-white text-slate-900"
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="link-note" className="text-xs font-medium">
-                    Note (optional)
-                  </label>
-                  <input
-                    id="link-note"
-                    maxLength={500}
-                    value={linkNote}
-                    onChange={(e) => setLinkNote(e.target.value)}
-                    placeholder="Supplier invoice attachment"
-                    className={`mt-1.5 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400 ${
-                      isDark
-                        ? "border-slate-700 bg-slate-950 text-slate-100"
-                        : "border-slate-300 bg-white text-slate-900"
-                    }`}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={savingLink}
-                  className={`${primaryBtn} h-10`}
-                >
-                  <LinkSimple size={15} />
-                  {savingLink ? "Attaching..." : "Attach link"}
-                </button>
-              </form>
-            ) : (
-              <p className={`mt-4 text-xs ${mutedClass}`}>
-                Business record links can be added once this document passes malware scanning.
-              </p>
-            )}
-          </section>
-
-          {/* Preserve existing text extraction functionality */}
-          <section className={cardClass}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">Extracted text</h2>
-
-                <p className={`mt-1 text-sm ${mutedClass}`}>
-                  Text extracted from the verified document.
-                </p>
+                    {extractionMethodLabel}
+                  </span>
+                )}
+                {doc.extractedText && (
+                  <span className={`text-xs tabular-nums ${mutedText}`}>
+                    {doc.extractedText.length.toLocaleString()} chars
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1120,45 +665,262 @@ export function DocumentDetailsPage() {
                     onClick={() => void handleCopyExtractedText()}
                     className={secondaryBtn}
                   >
-                    {copiedText ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedText ? "Copied" : "Copy text"}
+                    {copiedText ? (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} aria-hidden="true" />
+                        Copy text
+                      </>
+                    )}
                   </button>
                 )}
-                {doc.extractionMethod && (
-                  <span
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${borderClass}`}
+
+                {doc.status === "ACCEPTED" && (
+                  <button
+                    type="button"
+                    disabled={extracting}
+                    onClick={() => void handleRetryExtraction()}
+                    className={secondaryBtn}
                   >
-                    {doc.extractionMethod}
-                  </span>
+                    <ArrowsClockwise
+                      size={13}
+                      className={extracting ? "animate-spin" : ""}
+                      aria-hidden="true"
+                    />
+                    {extracting ? "Extracting..." : "Retry extraction"}
+                  </button>
                 )}
               </div>
             </div>
 
-            {doc.status !== "ACCEPTED" ? (
-              <div
-                className={`mt-5 flex items-center gap-2 rounded-lg border p-4 text-sm ${borderClass} ${mutedClass}`}
-              >
-                <Lock size={18} />
-                Extracted text is unavailable until the document passes malware
-                scanning.
+            <div className="p-5">
+              {doc.status !== "ACCEPTED" ? (
+                <p className={`text-sm ${mutedText}`}>
+                  {doc.status === "REJECTED"
+                    ? "Text extraction was skipped because malware scanning rejected this file."
+                    : "Text will be extracted automatically once malware scanning completes."}
+                </p>
+              ) : doc.extractedText && doc.extractedText.trim().length > 0 ? (
+                <div
+                  className={`max-h-[360px] overflow-y-auto rounded-lg border p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap ${insetBox}`}
+                >
+                  {doc.extractedText}
+                </div>
+              ) : (
+                <p className={`text-sm ${mutedText}`}>
+                  No readable text has been extracted yet. Click Retry extraction above to re-run text indexing or OCR.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* 3. Below the Fold: Links & File Details */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <section className={`rounded-xl border p-5 lg:col-span-6 ${surface}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <LinkSimple size={16} className={mutedText} aria-hidden="true" />
+                  <h2 className={`text-sm font-semibold ${primaryText}`}>
+                    Linked business records ({links.length})
+                  </h2>
+                </div>
+
+                {doc.status === "ACCEPTED" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkForm((v) => !v)}
+                    className={secondaryBtn}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    {showLinkForm ? "Cancel" : "Attach link"}
+                  </button>
+                )}
               </div>
-            ) : doc.extractedText ? (
-              <pre
-                className={`mt-5 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-lg border p-4 font-mono text-xs leading-relaxed ${
-                  isDark
-                    ? "border-slate-700 bg-slate-950 text-slate-300"
-                    : "border-slate-200 bg-slate-50 text-slate-700"
-                }`}
-              >
-                {doc.extractedText}
-              </pre>
-            ) : (
-              <div
-                className={`mt-5 rounded-lg border p-4 text-sm ${borderClass} ${mutedClass}`}
-              >
-                {doc.extractionMethod === "PENDING"
-                  ? "Text extraction is pending."
-                  : "No extracted text is available to your account."}
+
+              {showLinkForm && doc.status === "ACCEPTED" && (
+                <form
+                  onSubmit={handleCreateLink}
+                  className={`mt-4 space-y-3 rounded-xl border p-4 ${insetBox}`}
+                >
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="link-system" className={`text-xs font-medium ${primaryText}`}>
+                        System name *
+                      </label>
+                      <input
+                        id="link-system"
+                        type="text"
+                        required
+                        value={linkSystemName}
+                        onChange={(e) => setLinkSystemName(e.target.value)}
+                        placeholder="e.g. ERP, CRM, Billing"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="link-record" className={`text-xs font-medium ${primaryText}`}>
+                        Record number *
+                      </label>
+                      <input
+                        id="link-record"
+                        type="text"
+                        required
+                        value={linkRecordNumber}
+                        onChange={(e) => setLinkRecordNumber(e.target.value)}
+                        placeholder="e.g. PO-2026-884"
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="link-note" className={`text-xs font-medium ${primaryText}`}>
+                      Note (optional)
+                    </label>
+                    <input
+                      id="link-note"
+                      type="text"
+                      value={linkNote}
+                      onChange={(e) => setLinkNote(e.target.value)}
+                      placeholder="Short context for this link"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingLink}
+                      className="sdss-btn-3d h-9 px-4 text-xs"
+                    >
+                      {savingLink ? "Attaching..." : "Save link"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {links.length === 0 ? (
+                <p className={`mt-4 text-xs ${mutedText}`}>
+                  No external business records attached yet.
+                </p>
+              ) : (
+                <ul className={`mt-4 divide-y ${divideY}`}>
+                  {links.map((link) => (
+                    <li
+                      key={link.id}
+                      className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <p className={`text-xs font-semibold ${primaryText}`}>
+                          {link.systemName}{" "}
+                          <span className={`font-mono font-medium ${mutedText}`}>
+                            {link.recordNumber}
+                          </span>
+                        </p>
+                        {link.note && (
+                          <p className={`mt-0.5 text-xs ${isDark ? "text-[#d4d4d8]" : "text-[#595959]"}`}>
+                            {link.note}
+                          </p>
+                        )}
+                        <p className={`mt-1 text-[11px] ${mutedText}`}>
+                          Linked by {link.createdByActor} on {formatDateTime(link.createdAt)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={removingLinkId === link.id}
+                        onClick={() => void handleDeleteLink(link)}
+                        aria-label={`Remove link ${link.recordNumber}`}
+                        className={`rounded-md p-1.5 transition-colors cursor-pointer disabled:opacity-40 ${
+                          isDark
+                            ? "text-[#a1a1aa] hover:bg-red-500/15 hover:text-red-400"
+                            : "text-[#6a6a6a] hover:bg-red-50 hover:text-red-700"
+                        }`}
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={`rounded-xl border p-5 lg:col-span-6 ${surface}`}>
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={16} className={mutedText} aria-hidden="true" />
+                <h2 className={`text-sm font-semibold ${primaryText}`}>File and security details</h2>
+              </div>
+
+              <dl className={`mt-4 divide-y text-xs ${divideY}`}>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className={mutedText}>Original file name</dt>
+                  <dd className={`max-w-[60%] truncate font-medium ${primaryText}`} title={doc.originalFileName}>
+                    {doc.originalFileName}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className={mutedText}>Document type</dt>
+                  <dd className={`font-medium ${primaryText}`}>
+                    {doc.documentType ? doc.documentType.replaceAll("_", " ") : "Unspecified"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className={mutedText}>Submitted on</dt>
+                  <dd className={`font-medium tabular-nums ${primaryText}`}>
+                    {formatDateTime(doc.createdAt)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className={mutedText}>Storage zone</dt>
+                  <dd className={`font-medium ${primaryText}`}>
+                    {doc.storageZone === "CLEAN_VAULT"
+                      ? "Verified clean vault"
+                      : doc.storageZone === "PURGED"
+                        ? "Purged after rejection"
+                        : "Quarantine"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className={mutedText}>Malware scan</dt>
+                  <dd className={`font-medium ${primaryText}`}>{doc.scanStatus.replaceAll("_", " ")}</dd>
+                </div>
+                <div className="py-2.5">
+                  <dt className={mutedText}>SHA-256 checksum</dt>
+                  <dd className={`mt-1 break-all font-mono text-[11px] ${mutedText}`}>
+                    {doc.checksum || "Not available"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          {/* 4. Collapsible Processing Timeline */}
+          <section className={`rounded-xl border ${surface}`}>
+            <button
+              type="button"
+              onClick={() => setShowTimeline((v) => !v)}
+              aria-expanded={showTimeline}
+              className={`flex w-full items-center justify-between gap-3 rounded-xl px-5 py-4 text-left transition-colors cursor-pointer ${
+                isDark ? "hover:bg-[#1c1c1c]" : "hover:bg-[#faf9f7]"
+              }`}
+            >
+              <div>
+                <h2 className={`text-sm font-semibold ${primaryText}`}>Verification timeline</h2>
+                <p className={`mt-0.5 text-xs ${mutedText}`}>
+                  {completedStages} of {timelineStages.length} verification steps completed
+                </p>
+              </div>
+              <span className={`inline-flex items-center gap-1 text-xs font-medium ${isDark ? "text-[#d4d4d8]" : "text-[#484848]"}`}>
+                {showTimeline ? "Hide timeline" : "Show timeline"}
+                {showTimeline ? <CaretUp size={14} /> : <CaretDown size={14} />}
+              </span>
+            </button>
+
+            {showTimeline && (
+              <div className={`border-t p-5 ${divider}`}>
+                <DocumentProcessingTimeline stages={timelineStages} theme={theme} />
               </div>
             )}
           </section>

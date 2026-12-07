@@ -28,23 +28,23 @@ export function BrandLogo({
           width="60"
           height="60"
           rx="14"
-          fill={dark ? '#1E293B' : '#0F172A'}
-          stroke={dark ? '#334155' : 'none'}
+          fill={dark ? '#1c1c1c' : '#0F172A'}
+          stroke={dark ? '#333333' : 'none'}
           strokeWidth={dark ? '1.5' : undefined}
         />
         <path
           d="M18 15C18 13.8954 18.8954 13 20 13H37L46 22V38.5C46 40.3 45.1 42 43.6 43L33.2 50.1C32.47 50.6 31.53 50.6 30.8 50.1L20.4 43C18.9 42 18 40.3 18 38.5V15Z"
-          fill={dark ? '#F8FAFC' : '#FFFFFF'}
+          fill={dark ? '#FFFFFF' : '#FFFFFF'}
         />
         <path d="M37 13L46 22H39C37.8954 22 37 21.1046 37 20V13Z" fill="#E00B41" />
-        <rect x="24" y="28" width="16" height="3.5" rx="1.75" fill="#0F172A" />
-        <rect x="24" y="35" width="11" height="3.5" rx="1.75" fill="#0F172A" />
+        <rect x="24" y="28" width="16" height="3.5" rx="1.75" fill="#111111" />
+        <rect x="24" y="35" width="11" height="3.5" rx="1.75" fill="#111111" />
       </svg>
       {showWordmark && (
         <span className="flex flex-col leading-none">
           <span
             className={`text-sm font-bold tracking-[-0.02em] ${
-              dark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+              dark ? 'text-white' : 'text-[#0F172A]'
             }`}
           >
             SDSS
@@ -52,7 +52,7 @@ export function BrandLogo({
           {subtitle && (
             <span
               className={`mt-1 text-[11px] font-medium ${
-                dark ? 'text-slate-400' : 'text-slate-500'
+                dark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'
               }`}
             >
               {subtitle}

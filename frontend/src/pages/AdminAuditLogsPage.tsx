@@ -49,7 +49,7 @@ function actionBadgeTone(action: string, dark: boolean): string {
       : 'border-emerald-200 bg-emerald-50 text-emerald-700';
   }
   return dark
-    ? 'border-slate-700 bg-slate-800/80 text-slate-300'
+    ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
     : 'border-slate-200 bg-slate-50 text-slate-700';
 }
 
@@ -94,12 +94,12 @@ export function AdminAuditLogsPage() {
   const hasFilters = Boolean(selectedAction || actorFilter.trim() || searchQuery.trim());
 
   const surface = isDark
-    ? 'border-slate-800 bg-[#0f172a]/90 text-slate-100'
-    : 'border-slate-200 bg-white text-[#0f172a]';
-  const muted = isDark ? 'text-slate-400' : 'text-slate-600';
+    ? 'border-[#262626] bg-[#141414] text-white'
+    : 'border-[#ebebeb] bg-white text-[#222222]';
+  const muted = isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]';
   const inputStyle = isDark
-    ? 'border-slate-700 bg-[#090d16] text-slate-100 placeholder:text-slate-500 focus:border-blue-500'
-    : 'border-slate-200 bg-white text-[#0f172a] placeholder:text-slate-400 focus:border-blue-500';
+    ? 'border-[#333333] bg-[#0e0e0e] text-white placeholder:text-[#71717a] focus:border-[#a1a1aa]'
+    : 'border-[#d4d4d4] bg-white text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827]';
 
   function handleClear() {
     setSelectedAction('');
@@ -119,8 +119,8 @@ export function AdminAuditLogsPage() {
           disabled={loading}
           className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
             isDark
-              ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-              : 'border-slate-200 bg-white text-[#0f172a] hover:bg-slate-50'
+              ? 'border-[#333333] bg-[#1c1c1c] text-white hover:bg-[#262626]'
+              : 'border-[#dddddd] bg-white text-[#222222] hover:bg-[#faf9f7]'
           }`}
         >
           <ArrowsClockwise size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
@@ -185,8 +185,8 @@ export function AdminAuditLogsPage() {
                   onClick={handleClear}
                   className={`inline-flex h-9 items-center gap-1 rounded-lg border px-3 text-xs font-medium cursor-pointer ${
                     isDark
-                      ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'border-[#333333] text-[#d4d4d8] hover:bg-[#1c1c1c]'
+                      : 'border-[#dddddd] text-[#595959] hover:bg-[#faf9f7]'
                   }`}
                 >
                   <X size={13} aria-hidden="true" />
@@ -198,7 +198,13 @@ export function AdminAuditLogsPage() {
         </section>
 
         {error && (
-          <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-300 bg-red-50 text-red-800'
+            }`}
+          >
             {error}
           </div>
         )}
@@ -206,7 +212,7 @@ export function AdminAuditLogsPage() {
         <section className={`overflow-hidden rounded-xl border ${surface}`}>
           <div
             className={`flex items-center justify-between border-b px-5 py-3.5 ${
-              isDark ? 'border-slate-800' : 'border-slate-200'
+              isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
             }`}
           >
             <h2 className="text-sm font-semibold">Audit Trail</h2>
@@ -226,7 +232,7 @@ export function AdminAuditLogsPage() {
               <table className="w-full text-left text-xs">
                 <thead
                   className={
-                    isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-50 text-slate-500'
+                    isDark ? 'bg-[#1a1a1a] text-[#a1a1aa]' : 'bg-[#faf9f7] text-[#6a6a6a]'
                   }
                 >
                   <tr>
@@ -237,11 +243,11 @@ export function AdminAuditLogsPage() {
                     <th className="px-4 py-2.5 font-semibold">Details</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                   {logs.map((entry) => (
                     <tr
                       key={entry.id}
-                      className={isDark ? 'hover:bg-slate-900/40' : 'hover:bg-slate-50/70'}
+                      className={isDark ? 'hover:bg-[#1c1c1c]/70' : 'hover:bg-[#faf9f7]'}
                     >
                       <td className={`whitespace-nowrap px-4 py-3 font-mono tabular-nums ${muted}`}>
                         {formatDateTime(entry.createdAt)}
@@ -263,7 +269,9 @@ export function AdminAuditLogsPage() {
                         {entry.documentId ? (
                           <Link
                             to={`/documents/${entry.documentId}`}
-                            className="text-blue-600 hover:underline dark:text-blue-400"
+                            className={`underline underline-offset-2 ${
+                              isDark ? 'text-white hover:text-[#d4d4d8]' : 'text-[#111827] hover:text-black'
+                            }`}
                           >
                             {entry.documentId.slice(0, 8)}...
                           </Link>

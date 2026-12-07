@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowRight,
+  CheckCircle,
   CloudArrowUp,
   FileText,
   ShieldCheck,
   Trash,
+  WarningCircle,
 } from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import { listCollections, type CollectionSummary } from "../api/access";
-
 import {
   ALLOWED_EXTENSIONS,
   MAX_FILE_SIZE_BYTES,
@@ -18,16 +20,11 @@ import {
   uploadDocument,
   type DocumentRecord,
 } from "../api/documents";
-
 import { useTheme } from "../theme/ThemeContext";
-
-import {
-  DocumentProcessingTimeline,
-  buildDocumentTimeline,
-} from "./DocumentProcessingTimeline";
 
 interface UploadFormProps {
   onUploaded?: (doc: DocumentRecord) => void;
+  onClose?: () => void;
 }
 
 const DOCUMENT_TYPES = [
@@ -40,8 +37,8 @@ const DOCUMENT_TYPES = [
   { value: "OTHER", label: "Other" },
 ];
 
-export function UploadForm({ onUploaded }: UploadFormProps) {
-  const { theme, isDark } = useTheme();
+export function UploadForm({ onUploaded, onClose }: UploadFormProps) {
+  const { isDark } = useTheme();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
@@ -63,34 +60,31 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
   const [progress, setProgress] = useState(0);
   const [resultDoc, setResultDoc] = useState<DocumentRecord | null>(null);
 
-  // Load collections that the current user can submit to.
   useEffect(() => {
     let active = true;
 
     listCollections()
       .then((rows) => {
         if (!active) return;
-
         const allowed = rows.filter(
           (collection) =>
             collection.callerPermissions.includes("SUBMIT") ||
             collection.callerPermissions.includes("MANAGE"),
         );
-
         setCollections(allowed);
+        if (allowed.length === 1) {
+          setCollectionCode(allowed[0].code);
+        }
         setCollectionError(null);
       })
       .catch((err: unknown) => {
         if (!active) return;
-
         setCollectionError(
           err instanceof ApiError ? err.message : "Unable to load collections.",
         );
       })
       .finally(() => {
-        if (active) {
-          setLoadingCollections(false);
-        }
+        if (active) setLoadingCollections(false);
       });
 
     return () => {
@@ -123,11 +117,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
 
     if (!file) {
       setSelectedFile(null);
-
-      if (inputRef.current) {
-        inputRef.current.value = "";
-      }
-
+      if (inputRef.current) inputRef.current.value = "";
       return;
     }
 
@@ -142,7 +132,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
     ) {
       setSelectedFile(null);
       setValidationError(
-        "Unsupported file format. Allowed formats: PDF, DOCX, TXT, PNG, JPG, JPEG.",
+        "Unsupported file format. Allowed: PDF, DOCX, TXT, PNG, JPG, JPEG.",
       );
       if (inputRef.current) inputRef.current.value = "";
       return;
@@ -158,7 +148,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setSelectedFile(null);
       setValidationError(
-        `File size (${formatBytes(file.size)}) exceeds the 10 MB maximum limit.`,
+        `File size (${formatBytes(file.size)}) exceeds the 10 MB limit.`,
       );
       if (inputRef.current) inputRef.current.value = "";
       return;
@@ -170,7 +160,6 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
-
     if (!uploading) {
       selectFile(event.dataTransfer.files?.[0] ?? null);
     }
@@ -178,23 +167,22 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     if (uploading) return;
 
     setSubmitError(null);
 
     if (!selectedCollection) {
-      setSubmitError("Please select an authorized collection.");
+      setSubmitError("Select an authorized collection.");
       return;
     }
 
     if (!selectedFile) {
-      setSubmitError("Please select a document to upload.");
+      setSubmitError("Select a file to upload.");
       return;
     }
 
     if (requiresExternalReference && !externalReference.trim()) {
-      setSubmitError("An external reference is required for this document.");
+      setSubmitError("Enter an external reference (deal, invoice, or PO number).");
       return;
     }
 
@@ -223,36 +211,15 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
       setDocumentType("");
       setExternalReference("");
       setSubjectUserEmail("");
-
-      if (inputRef.current) {
-        inputRef.current.value = "";
-      }
+      if (inputRef.current) inputRef.current.value = "";
 
       onUploaded?.(doc);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        switch (err.status) {
-          case 400:
-            setSubmitError(err.message || "Invalid document information.");
-            break;
-
-          case 403:
-            setSubmitError(
-              "You do not have permission to submit this document. " +
-                err.message,
-            );
-            break;
-
-          case 413:
-            setSubmitError("The file exceeds the 10 MB upload limit.");
-            break;
-
-          case 503:
-            setSubmitError(err.message);
-            break;
-
-          default:
-            setSubmitError(err.message);
+        if (err.status === 413) {
+          setSubmitError("The file exceeds the 10 MB upload limit.");
+        } else {
+          setSubmitError(err.message || "Unable to submit document.");
         }
       } else {
         setSubmitError("Unable to upload the document. Please try again.");
@@ -262,416 +229,394 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
     }
   }
 
-  const cardClass = `rounded-xl border p-5 sm:p-6 ${
-    isDark
-      ? "border-slate-800 bg-slate-900 text-slate-100"
-      : "border-slate-200 bg-white text-slate-900"
-  }`;
+  const labelClass = isDark ? "text-xs font-semibold text-[#f4f4f5]" : "text-xs font-semibold text-[#222222]";
+  const mutedText = isDark ? "text-[#a1a1aa]" : "text-[#6a6a6a]";
+  const primaryText = isDark ? "text-white" : "text-[#222222]";
+  const fieldClass = isDark
+    ? "mt-1.5 h-10 w-full rounded-lg border border-[#333333] bg-[#0e0e0e] px-3 text-sm text-white placeholder:text-[#71717a] outline-none transition-colors focus:border-[#a1a1aa] disabled:opacity-60"
+    : "mt-1.5 h-10 w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-sm text-[#222222] placeholder:text-[#8c8c8c] outline-none transition-colors focus:border-[#111827] disabled:bg-[#faf9f7] disabled:opacity-60";
 
-  const mutedClass = isDark ? "text-slate-400" : "text-slate-500";
+  if (loadingCollections) {
+    return (
+      <p role="status" className={`py-6 text-sm ${mutedText}`}>
+        Loading authorized collections...
+      </p>
+    );
+  }
 
-  const fieldClass = `mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-400 disabled:opacity-60 ${
-    isDark
-      ? "border-slate-700 bg-slate-950 text-slate-100"
-      : "border-slate-300 bg-white text-slate-900"
-  }`;
+  if (collectionError) {
+    return (
+      <div
+        role="alert"
+        className={`rounded-xl border p-4 text-sm ${
+          isDark
+            ? "border-red-500/40 bg-red-500/15 text-red-300"
+            : "border-red-200 bg-red-50 text-red-700"
+        }`}
+      >
+        {collectionError}
+      </div>
+    );
+  }
 
-  const buttonClass = `inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-    isDark
-      ? "bg-slate-100 text-slate-900 hover:bg-white"
-      : "bg-slate-900 text-white hover:bg-slate-700"
-  }`;
+  if (collections.length === 0) {
+    return (
+      <div
+        className={`rounded-xl border p-5 text-sm ${
+          isDark ? "border-[#2a2a2a] bg-[#0e0e0e]" : "border-[#ebebeb] bg-[#faf9f7]"
+        }`}
+      >
+        <p className={`font-semibold ${primaryText}`}>No submission access</p>
+        <p className={`mt-1 ${mutedText}`}>
+          Your account currently has read-only access. Contact a collection manager to request upload permission.
+        </p>
+      </div>
+    );
+  }
 
-  const statusClass: Record<DocumentRecord["status"], string> = {
-    ACCEPTED: isDark ? "text-green-400" : "text-green-700",
-    REJECTED: isDark ? "text-red-400" : "text-red-700",
-    PENDING_SCAN: isDark ? "text-amber-400" : "text-amber-700",
-    RECEIVED: mutedClass,
-  };
+  if (resultDoc) {
+    const isAccepted = resultDoc.status === "ACCEPTED";
+    const isRejected = resultDoc.status === "REJECTED";
+    return (
+      <div className="space-y-5" aria-live="polite">
+        <div
+          className={`rounded-xl border p-5 ${
+            isAccepted
+              ? isDark
+                ? "border-emerald-500/35 bg-emerald-500/15"
+                : "border-emerald-200 bg-emerald-50/70"
+              : isRejected
+                ? isDark
+                  ? "border-red-500/35 bg-red-500/15"
+                  : "border-red-200 bg-red-50/70"
+                : isDark
+                  ? "border-amber-500/35 bg-amber-500/15"
+                  : "border-amber-200 bg-amber-50/70"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            {isAccepted ? (
+              <CheckCircle
+                size={22}
+                weight="fill"
+                className={`mt-0.5 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-700"}`}
+                aria-hidden="true"
+              />
+            ) : (
+              <WarningCircle
+                size={22}
+                weight="fill"
+                className={`mt-0.5 shrink-0 ${
+                  isRejected
+                    ? isDark
+                      ? "text-red-400"
+                      : "text-red-700"
+                    : isDark
+                      ? "text-amber-400"
+                      : "text-amber-700"
+                }`}
+                aria-hidden="true"
+              />
+            )}
+            <div className="min-w-0">
+              <p className={`text-sm font-semibold ${primaryText}`}>
+                {isAccepted
+                  ? "Document verified and stored"
+                  : isRejected
+                    ? "Malware detected and file blocked"
+                    : "Held in quarantine pending scan"}
+              </p>
+              <p className={`mt-1 text-xs leading-relaxed ${isDark ? "text-[#d4d4d8]" : "text-[#484848]"}`}>
+                {resultDoc.title || resultDoc.originalFileName} ({resultDoc.referenceCode})
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <dl
+          className={`divide-y rounded-xl border px-4 text-xs ${
+            isDark
+              ? "divide-[#262626] border-[#262626] bg-[#0e0e0e]"
+              : "divide-[#ebebeb] border-[#ebebeb] bg-white"
+          }`}
+        >
+          <div className="flex justify-between gap-4 py-3">
+            <dt className={mutedText}>Collection</dt>
+            <dd className={`font-medium ${primaryText}`}>{resultDoc.collectionName}</dd>
+          </div>
+          <div className="flex justify-between gap-4 py-3">
+            <dt className={mutedText}>Status</dt>
+            <dd className={`font-medium ${primaryText}`}>{resultDoc.status.replaceAll("_", " ")}</dd>
+          </div>
+          <div className="flex justify-between gap-4 py-3">
+            <dt className={mutedText}>Search text</dt>
+            <dd className={`font-medium ${primaryText}`}>
+              {resultDoc.extractionMethod === "TIKA"
+                ? "Indexed (digital text)"
+                : resultDoc.extractionMethod === "TESSERACT_OCR"
+                  ? "Indexed (OCR)"
+                  : isRejected
+                    ? "Skipped"
+                    : "Pending retry"}
+            </dd>
+          </div>
+          {resultDoc.externalReference && (
+            <div className="flex justify-between gap-4 py-3">
+              <dt className={mutedText}>External reference</dt>
+              <dd className={`font-mono ${primaryText}`}>{resultDoc.externalReference}</dd>
+            </div>
+          )}
+        </dl>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to={`/documents/${resultDoc.id}`}
+            onClick={onClose}
+            className="sdss-btn-3d h-10 flex-1 px-4 text-xs no-underline"
+          >
+            <span>Open details</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setResultDoc(null)}
+            className="sdss-btn-3d-secondary h-10 px-4 text-xs"
+          >
+            Submit another
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-5">
-      <section className={cardClass}>
-        <header className="mb-5">
-          <h2 className="text-lg font-semibold">Submit document</h2>
-
-          <p className={`mt-1 text-sm ${mutedClass}`}>
-            Submit a document for security scanning and secure storage.
-          </p>
-        </header>
-
-        {loadingCollections ? (
-          <p role="status" className={`text-sm ${mutedClass}`}>
-            Loading authorized collections...
-          </p>
-        ) : collectionError ? (
-          <div role="alert" className="text-sm text-red-500">
-            {collectionError}
-
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="ml-2 underline"
-            >
-              Retry
-            </button>
-          </div>
-        ) : collections.length === 0 ? (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <fieldset disabled={uploading} className="space-y-4 disabled:opacity-80">
+        <div>
+          <span className={labelClass}>File *</span>
           <div
-            className={`rounded-lg border p-4 text-sm ${
-              isDark
-                ? "border-slate-700 bg-slate-950"
-                : "border-slate-200 bg-slate-50"
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!uploading) setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => !uploading && inputRef.current?.click()}
+            className={`mt-1.5 cursor-pointer rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${
+              dragging
+                ? isDark
+                  ? "border-white bg-[#1f1f1f]"
+                  : "border-[#111827] bg-[#f4f3f0]"
+                : isDark
+                  ? "border-[#333333] bg-[#0e0e0e] hover:border-[#666666]"
+                  : "border-[#d4d4d4] bg-[#faf9f7] hover:border-[#8c8c8c]"
             }`}
           >
-            <p className="font-medium">No submission access</p>
-
-            <p className={`mt-1 ${mutedClass}`}>
-              You do not currently have SUBMIT or MANAGE permission for any
-              collection. Contact your collection owner to request access.
+            <CloudArrowUp size={26} className={`mx-auto ${mutedText}`} aria-hidden="true" />
+            <p className={`mt-2 text-sm font-medium ${primaryText}`}>
+              Drop a file here or click to browse
             </p>
+            <p className={`mt-1 text-xs ${mutedText}`}>
+              PDF, DOCX, TXT, PNG, JPG up to 10 MB
+            </p>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
+              onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
+              className="hidden"
+            />
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <fieldset
-              disabled={uploading}
-              className="space-y-5 disabled:opacity-80"
-            >
-              <div>
-                <label
-                  htmlFor="upload-collection"
-                  className="text-sm font-medium"
-                >
-                  Collection *
-                </label>
 
-                <select
-                  id="upload-collection"
-                  required
-                  value={collectionCode}
-                  onChange={(event) => {
-                    setCollectionCode(event.target.value);
-                    setSubjectUserEmail("");
-                    setSubmitError(null);
-                  }}
-                  className={fieldClass}
-                >
-                  <option value="">Select a collection</option>
-
-                  {collections.map((collection) => (
-                    <option key={collection.id} value={collection.code}>
-                      {collection.name}
-                    </option>
-                  ))}
-                </select>
-
-                {selectedCollection?.description && (
-                  <p className={`mt-1.5 text-xs ${mutedClass}`}>
-                    {selectedCollection.description}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="upload-title" className="text-sm font-medium">
-                    Document title
-                  </label>
-
-                  <input
-                    id="upload-title"
-                    type="text"
-                    maxLength={255}
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    placeholder="Defaults to file name"
-                    className={fieldClass}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="upload-type" className="text-sm font-medium">
-                    Document type
-                  </label>
-
-                  <select
-                    id="upload-type"
-                    value={documentType}
-                    onChange={(event) => setDocumentType(event.target.value)}
-                    className={fieldClass}
-                  >
-                    <option value="">Select document type</option>
-
-                    {DOCUMENT_TYPES.map((type) => (
-                      <option key={type.value} value={type.value}>
-                        {type.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="upload-reference"
-                    className="text-sm font-medium"
-                  >
-                    External reference
-                    {requiresExternalReference ? " *" : " (optional)"}
-                  </label>
-
-                  <input
-                    id="upload-reference"
-                    type="text"
-                    maxLength={120}
-                    required={requiresExternalReference}
-                    value={externalReference}
-                    onChange={(event) =>
-                      setExternalReference(event.target.value)
-                    }
-                    placeholder="e.g. DEAL-2026-041 or INV-2026-001"
-                    className={fieldClass}
-                  />
-
-                  <p className={`mt-1 text-xs ${mutedClass}`}>
-                    Deal number, invoice number or purchase order reference.
-                  </p>
-                </div>
-
-                {canSetSubject && (
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="upload-subject"
-                      className="text-sm font-medium"
-                    >
-                      Employee email (optional)
-                    </label>
-
-                    <input
-                      id="upload-subject"
-                      type="email"
-                      value={subjectUserEmail}
-                      onChange={(event) =>
-                        setSubjectUserEmail(event.target.value)
-                      }
-                      placeholder="employee@company.local"
-                      className={fieldClass}
-                    />
-
-                    <p className={`mt-1 text-xs ${mutedClass}`}>
-                      Identify the employee associated with this document.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  if (!uploading) setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={handleDrop}
-                className={`rounded-xl border-2 border-dashed px-4 py-8 text-center ${
-                  dragging
-                    ? "border-slate-500"
-                    : isDark
-                      ? "border-slate-700 bg-slate-950"
-                      : "border-slate-300 bg-slate-50"
-                }`}
-              >
-                <CloudArrowUp
-                  size={32}
-                  className={`mx-auto ${mutedClass}`}
-                  aria-hidden="true"
-                />
-
-                <p className="mt-3 text-sm font-medium">
-                  Drag and drop a document here
-                </p>
-
-                <p className={`mt-1 text-xs ${mutedClass}`}>
-                  PDF, DOCX, TXT, PNG, JPG, JPEG
-                </p>
-
-                <p className={`mt-1 text-xs ${mutedClass}`}>
-                  Maximum file size: 10 MB
-                </p>
-
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
-                  onChange={(event) =>
-                    selectFile(event.target.files?.[0] ?? null)
-                  }
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className={`mt-4 ${buttonClass}`}
-                >
-                  Browse files
-                </button>
-              </div>
-
-              {selectedFile && (
-                <div
-                  className={`flex items-center gap-3 rounded-lg border p-3 ${
-                    isDark ? "border-slate-700" : "border-slate-200"
-                  }`}
-                >
-                  <FileText size={24} className={mutedClass} />
-
-                  <div className="min-w-0 flex-1">
-                    <p className="break-all text-sm font-medium">
-                      {selectedFile.name}
-                    </p>
-
-                    <p className={`text-xs ${mutedClass}`}>
-                      {formatBytes(selectedFile.size)}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    aria-label="Remove selected file"
-                    onClick={() => selectFile(null)}
-                    className="rounded-md p-2 text-red-500"
-                  >
-                    <Trash size={18} />
-                  </button>
-                </div>
-              )}
-            </fieldset>
-
-            {validationError && (
-              <p role="alert" className="text-sm text-red-500">
-                {validationError}
-              </p>
-            )}
-
-            {submitError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500"
-              >
-                {submitError}
-              </div>
-            )}
-
+          {selectedFile && (
             <div
-              className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${mutedClass} ${
-                isDark
-                  ? "border-slate-700 bg-slate-950"
-                  : "border-slate-200 bg-slate-50"
+              className={`mt-2.5 flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
+                isDark ? "border-[#2a2a2a] bg-[#0e0e0e]" : "border-[#ebebeb] bg-white"
               }`}
             >
-              <ShieldCheck size={20} className="shrink-0" />
-
-              <p>
-                Documents remain in quarantine until they pass malware scanning.
-                Infected files are rejected.
-              </p>
-            </div>
-
-            {uploading && (
-              <div role="status">
-                <div className="mb-2 flex justify-between text-xs">
-                  <span>
-                    {progress === 100
-                      ? "Processing and scanning..."
-                      : "Uploading document..."}
-                  </span>
-
-                  <span>{progress}%</span>
-                </div>
-
-                <progress
-                  value={progress}
-                  max={100}
-                  aria-label="File upload progress"
-                  className="h-2 w-full accent-slate-500"
-                />
+              <FileText size={20} className={`shrink-0 ${mutedText}`} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-xs font-semibold ${primaryText}`}>
+                  {selectedFile.name}
+                </p>
+                <p className={`text-[11px] tabular-nums ${mutedText}`}>
+                  {formatBytes(selectedFile.size)}
+                </p>
               </div>
-            )}
-
-            <div className="flex justify-end">
               <button
-                type="submit"
-                disabled={uploading || !selectedFile || !selectedCollection}
-                className={`${buttonClass} w-full sm:w-auto`}
+                type="button"
+                aria-label="Remove selected file"
+                onClick={() => selectFile(null)}
+                className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+                  isDark
+                    ? "text-[#a1a1aa] hover:bg-red-500/15 hover:text-red-400"
+                    : "text-[#6a6a6a] hover:bg-red-50 hover:text-red-700"
+                }`}
               >
-                <ShieldCheck size={18} />
-
-                {uploading
-                  ? "Processing document..."
-                  : "Submit for security scan"}
+                <Trash size={15} />
               </button>
             </div>
-          </form>
-        )}
-      </section>
+          )}
+        </div>
 
-      {resultDoc && (
-        <section className={cardClass} aria-live="polite">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">Submission result</h3>
+        <div>
+          <label htmlFor="upload-collection" className={labelClass}>
+            Collection *
+          </label>
+          <select
+            id="upload-collection"
+            required
+            value={collectionCode}
+            onChange={(event) => {
+              setCollectionCode(event.target.value);
+              setSubjectUserEmail("");
+              setSubmitError(null);
+            }}
+            className={fieldClass}
+          >
+            <option value="">Select a collection</option>
+            {collections.map((collection) => (
+              <option key={collection.id} value={collection.code}>
+                {collection.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-              <p
-                className={`mt-1 text-sm font-medium ${statusClass[resultDoc.status]}`}
-              >
-                {resultDoc.status.replaceAll("_", " ")}
-              </p>
-            </div>
-
-            <Link
-              to={`/documents/${resultDoc.id}`}
-              className="text-sm font-medium underline"
-            >
-              Inspect details
-            </Link>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="upload-title" className={labelClass}>
+              Title
+            </label>
+            <input
+              id="upload-title"
+              type="text"
+              maxLength={255}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Defaults to file name"
+              className={fieldClass}
+            />
           </div>
 
-          <dl className="my-5 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-            <div>
-              <dt className={mutedClass}>Document</dt>
-              <dd className="break-all font-medium">
-                {resultDoc.title || resultDoc.originalFileName}
-              </dd>
-            </div>
+          <div>
+            <label htmlFor="upload-type" className={labelClass}>
+              Document type
+            </label>
+            <select
+              id="upload-type"
+              value={documentType}
+              onChange={(event) => setDocumentType(event.target.value)}
+              className={fieldClass}
+            >
+              <option value="">Optional</option>
+              {DOCUMENT_TYPES.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-            <div>
-              <dt className={mutedClass}>Collection</dt>
-              <dd>{resultDoc.collectionName}</dd>
-            </div>
-
-            <div>
-              <dt className={mutedClass}>Reference code</dt>
-              <dd>{resultDoc.referenceCode}</dd>
-            </div>
-
-            <div>
-              <dt className={mutedClass}>External reference</dt>
-              <dd>{resultDoc.externalReference || "Not provided"}</dd>
-            </div>
-
-            <div className="sm:col-span-2">
-              <dt className={mutedClass}>SHA-256 checksum</dt>
-              <dd className="mt-1 break-all font-mono text-xs">
-                {resultDoc.checksum || "Not available"}
-              </dd>
-            </div>
-          </dl>
-
-          <DocumentProcessingTimeline
-            stages={buildDocumentTimeline(resultDoc)}
-            theme={theme}
+        <div>
+          <label htmlFor="upload-reference" className={labelClass}>
+            External reference{requiresExternalReference ? " *" : " (optional)"}
+          </label>
+          <input
+            id="upload-reference"
+            type="text"
+            maxLength={120}
+            required={requiresExternalReference}
+            value={externalReference}
+            onChange={(event) => setExternalReference(event.target.value)}
+            placeholder="Deal, invoice, or PO number"
+            className={fieldClass}
           />
-        </section>
+        </div>
+
+        {canSetSubject && (
+          <div>
+            <label htmlFor="upload-subject" className={labelClass}>
+              Employee email (optional)
+            </label>
+            <input
+              id="upload-subject"
+              type="email"
+              value={subjectUserEmail}
+              onChange={(event) => setSubjectUserEmail(event.target.value)}
+              placeholder="employee@company.com"
+              className={fieldClass}
+            />
+          </div>
+        )}
+      </fieldset>
+
+      {validationError && (
+        <p role="alert" className={`text-xs font-medium ${isDark ? "text-red-400" : "text-red-700"}`}>
+          {validationError}
+        </p>
       )}
-    </div>
+
+      {submitError && (
+        <div
+          role="alert"
+          className={`rounded-lg border px-3 py-2.5 text-xs ${
+            isDark
+              ? "border-red-500/35 bg-red-500/15 text-red-300"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {submitError}
+        </div>
+      )}
+
+      <div
+        className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+          isDark
+            ? "border-[#2a2a2a] bg-[#0e0e0e] text-[#a1a1aa]"
+            : "border-[#ebebeb] bg-[#faf9f7] text-[#595959]"
+        }`}
+      >
+        <ShieldCheck size={16} className={`mt-0.5 shrink-0 ${primaryText}`} aria-hidden="true" />
+        <p>Every upload is screened for malware before it becomes downloadable.</p>
+      </div>
+
+      {uploading && (
+        <div role="status" className="space-y-1.5">
+          <div className={`flex justify-between text-xs ${isDark ? "text-[#d4d4d8]" : "text-[#484848]"}`}>
+            <span>{progress === 100 ? "Scanning and indexing text..." : "Uploading file..."}</span>
+            <span className="tabular-nums">{progress}%</span>
+          </div>
+          <div className={`h-1.5 w-full overflow-hidden rounded-full ${isDark ? "bg-[#2a2a2a]" : "bg-[#ebebeb]"}`}>
+            <div
+              className={`h-full transition-all duration-200 ${isDark ? "bg-white" : "bg-[#111827]"}`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2 pt-2">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={uploading}
+            className="sdss-btn-3d-secondary h-10 px-4 text-xs"
+          >
+            Cancel
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={uploading || !selectedFile || !selectedCollection}
+          className="sdss-btn-3d h-10 flex-1 px-4 text-xs sm:flex-none"
+        >
+          <ShieldCheck size={15} aria-hidden="true" />
+          {uploading ? "Processing..." : "Submit document"}
+        </button>
+      </div>
+    </form>
   );
 }

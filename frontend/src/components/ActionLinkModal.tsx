@@ -45,8 +45,8 @@ export function ActionLinkModal({
         <div
           className={`rounded-[14px] border p-6 ${
             isDark
-              ? 'border-slate-800 bg-[#0f172a] text-slate-100'
-              : 'border-slate-200 bg-white text-[#0f172a]'
+              ? 'border-[#262626] bg-[#141414] text-white'
+              : 'border-[#ebebeb] bg-white text-[#222222]'
           }`}
         >
           <div className="flex items-start justify-between gap-4">
@@ -54,7 +54,7 @@ export function ActionLinkModal({
               <h2 id="action-link-title" className="text-lg font-extrabold tracking-tight">
                 {title}
               </h2>
-              <p className={`mt-1 text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p className={`mt-1 text-sm ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
                 For {recipientEmail}
               </p>
             </div>
@@ -64,8 +64,8 @@ export function ActionLinkModal({
               aria-label="Close dialog"
               className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border cursor-pointer ${
                 isDark
-                  ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
-                  : 'border-slate-200 bg-slate-50 text-[#0f172a] hover:bg-slate-100'
+                  ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8] hover:text-white'
+                  : 'border-[#e5e7eb] bg-[#faf9f7] text-[#222222] hover:bg-[#f1f1f1]'
               }`}
             >
               <X size={16} weight="bold" />

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   ClipboardText,
@@ -9,14 +9,17 @@ import {
   House,
   Key,
   List,
+  Moon,
   PlugsConnected,
   ShieldWarning,
   SignOut,
+  Sun,
   Users,
   X,
 } from '@phosphor-icons/react';
 import { canManageAccess, canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
+import { useTheme } from '../theme/ThemeContext';
 import { BrandLogo } from './BrandLogo';
 
 interface AppShellProps {
@@ -42,10 +45,13 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { user, logout } = useAuth();
+  const { theme, isDark, setTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
 
   const isAdmin = user?.role === 'ADMIN';
+  const isOnDashboard = location.pathname === '/dashboard';
 
   async function handleSignOut() {
     await logout();
@@ -68,6 +74,10 @@ export function AppShell({
 
   const initials = getInitials(user?.name);
 
+  const signOutBtnClass = isDark
+    ? 'mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#333333] bg-[#1c1c1c] text-xs font-medium text-[#e4e4e7] transition-colors hover:border-red-500/50 hover:bg-red-500/15 hover:text-red-400 cursor-pointer'
+    : 'mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#dddddd] bg-white text-xs font-medium text-[#222222] transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 cursor-pointer';
+
   function renderNavGroup(
     heading: string,
     items: typeof workspaceLinks,
@@ -76,7 +86,9 @@ export function AppShell({
     if (items.length === 0) return null;
     return (
       <div className="space-y-1">
-        <p className="px-3 text-xs font-medium text-[#6a6a6a]">{heading}</p>
+        <p className={`px-3 text-xs font-medium ${isDark ? 'text-[#8e8e93]' : 'text-[#6a6a6a]'}`}>
+          {heading}
+        </p>
         <div className="space-y-0.5">
           {items.map((item) => {
             const Icon = item.icon;
@@ -88,8 +100,12 @@ export function AppShell({
                 className={({ isActive }) =>
                   `group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150 ${
                     isActive
-                      ? 'bg-[#f4f3f0] text-[#222222] font-semibold'
-                      : 'text-[#484848] hover:bg-[#faf9f7] hover:text-[#222222]'
+                      ? isDark
+                        ? 'bg-[#222222] font-semibold text-white'
+                        : 'bg-[#f4f3f0] font-semibold text-[#222222]'
+                      : isDark
+                        ? 'text-[#b5b5bd] hover:bg-[#1c1c1c] hover:text-white'
+                        : 'text-[#484848] hover:bg-[#faf9f7] hover:text-[#222222]'
                   }`
                 }
               >
@@ -97,14 +113,24 @@ export function AppShell({
                   <>
                     {isActive && (
                       <span
-                        className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#111827]"
+                        className={`absolute left-0 top-2 bottom-2 w-0.5 rounded-r ${
+                          isDark ? 'bg-white' : 'bg-[#111827]'
+                        }`}
                         aria-hidden="true"
                       />
                     )}
                     <Icon
                       size={16}
                       weight={isActive ? 'fill' : 'regular'}
-                      className={isActive ? 'text-[#222222]' : 'text-[#6a6a6a] group-hover:text-[#222222]'}
+                      className={
+                        isActive
+                          ? isDark
+                            ? 'text-white'
+                            : 'text-[#222222]'
+                          : isDark
+                            ? 'text-[#8e8e93] group-hover:text-white'
+                            : 'text-[#6a6a6a] group-hover:text-[#222222]'
+                      }
                       aria-hidden="true"
                     />
                     <span className="truncate">{item.label}</span>
@@ -119,46 +145,119 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#faf9f7] text-[#222222] lg:flex lg:h-[100dvh] lg:overflow-hidden">
-      {/* Desktop Fixed Light Sidebar */}
-      <aside className="hidden lg:flex lg:h-[100dvh] lg:w-[252px] lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-y-auto border-r border-[#ebebeb] bg-white px-4 py-4">
+    <div
+      data-theme={theme}
+      className={`sdss-workspace min-h-[100dvh] transition-colors duration-150 lg:flex lg:h-[100dvh] lg:overflow-hidden ${
+        isDark ? 'bg-[#0a0a0a] text-[#fafafa]' : 'bg-[#faf9f7] text-[#222222]'
+      }`}
+    >
+      {/* Desktop Fixed Sidebar */}
+      <aside
+        className={`hidden lg:flex lg:h-[100dvh] lg:w-[252px] lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-y-auto border-r px-4 py-4 transition-colors duration-150 ${
+          isDark ? 'border-[#262626] bg-[#141414]' : 'border-[#ebebeb] bg-white'
+        }`}
+      >
         <div>
           <div className="flex items-center justify-between gap-2 px-1">
-            <Link to="/" className="inline-flex items-center no-underline">
+            <Link
+              to={isOnDashboard ? '/' : '/dashboard'}
+              className="inline-flex items-center no-underline"
+            >
               <BrandLogo
+                dark={isDark}
                 subtitle={isAdmin || canManagePeople(user) ? 'Control Console' : 'Document Library'}
               />
             </Link>
 
-            <Link
-              to="/"
-              title="Back to home page"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ebebeb] bg-white text-[#6a6a6a] transition-colors hover:border-[#cccccc] hover:text-[#222222]"
-            >
-              <ArrowUpRight size={14} weight="regular" aria-hidden="true" />
-            </Link>
+            {isOnDashboard && (
+              <Link
+                to="/"
+                title="Back to home page"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  isDark
+                    ? 'border-[#2e2e2e] bg-[#1c1c1c] text-[#a1a1aa] hover:border-[#52525b] hover:text-white'
+                    : 'border-[#ebebeb] bg-white text-[#6a6a6a] hover:border-[#cccccc] hover:text-[#222222]'
+                }`}
+              >
+                <ArrowUpRight size={14} weight="regular" aria-hidden="true" />
+              </Link>
+            )}
           </div>
 
-          <nav aria-label="Workspace" className="mt-6 space-y-5">
+          <nav aria-label="Workspace" className="mt-5 space-y-4">
             {renderNavGroup('Workspace', workspaceLinks)}
             {renderNavGroup('Administration', adminLinks)}
           </nav>
         </div>
 
-        <div className="mt-4 border-t border-[#ebebeb] pt-4">
-          <div className="rounded-xl border border-[#ebebeb] bg-[#faf9f7] p-3">
+        <div className={`mt-4 space-y-2.5 border-t pt-3.5 ${isDark ? 'border-[#262626]' : 'border-[#ebebeb]'}`}>
+          {/* Monochrome Light / Dark Workspace Toggle */}
+          <div
+            role="group"
+            aria-label="Workspace appearance"
+            className={`grid grid-cols-2 gap-1 rounded-lg border p-0.5 ${
+              isDark ? 'border-[#2a2a2a] bg-[#0a0a0a]' : 'border-[#ebebeb] bg-[#f4f3f0]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              aria-pressed={theme === 'light'}
+              className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                theme === 'light'
+                  ? 'bg-white text-[#222222] shadow-xs'
+                  : 'text-[#8e8e93] hover:text-white'
+              }`}
+            >
+              <Sun size={13} aria-hidden="true" />
+              Light
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              aria-pressed={theme === 'dark'}
+              className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                theme === 'dark'
+                  ? 'bg-[#262626] text-white'
+                  : 'text-[#6a6a6a] hover:text-[#222222]'
+              }`}
+            >
+              <Moon size={13} aria-hidden="true" />
+              Dark
+            </button>
+          </div>
+
+          <div
+            className={`rounded-xl border p-3 ${
+              isDark ? 'border-[#262626] bg-[#0e0e0e]' : 'border-[#ebebeb] bg-[#faf9f7]'
+            }`}
+          >
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222222] text-[11px] font-semibold text-white">
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                  isDark ? 'bg-white text-[#0a0a0a]' : 'bg-[#222222] text-white'
+                }`}
+              >
                 {initials}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-[#222222]">{user?.name}</p>
-                <p className="truncate text-[11px] text-[#6a6a6a]">{user?.email}</p>
+                <p className={`truncate text-xs font-semibold ${isDark ? 'text-white' : 'text-[#222222]'}`}>
+                  {user?.name}
+                </p>
+                <p className={`truncate text-[11px] ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
+                  {user?.email}
+                </p>
               </div>
             </div>
 
             {user && (
-              <p className="mt-2 truncate rounded-md border border-[#ebebeb] bg-white px-2 py-1 text-[11px] font-medium text-[#484848]">
+              <p
+                className={`mt-2 truncate rounded-md border px-2 py-1 text-[11px] font-medium ${
+                  isDark
+                    ? 'border-[#2a2a2a] bg-[#171717] text-[#d4d4d8]'
+                    : 'border-[#ebebeb] bg-white text-[#484848]'
+                }`}
+              >
                 {user.department || 'Unassigned'} - {formatPosition(user.position)}
               </p>
             )}
@@ -166,7 +265,7 @@ export function AppShell({
             <button
               type="button"
               onClick={handleSignOut}
-              className="sdss-btn-3d-secondary mt-2.5 h-8 w-full text-xs"
+              className={signOutBtnClass}
             >
               <SignOut size={13} weight="regular" aria-hidden="true" />
               Sign out
@@ -177,34 +276,67 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col lg:h-[100dvh] lg:overflow-y-auto">
         {/* Mobile Header */}
-        <header className="flex h-16 items-center justify-between border-b border-[#ebebeb] bg-white px-4 lg:hidden">
-          <Link to="/" className="inline-flex items-center no-underline">
-            <BrandLogo size="sm" subtitle="" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setNavOpen((v) => !v)}
-            aria-expanded={navOpen}
-            aria-label={navOpen ? 'Close menu' : 'Open menu'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#dddddd] bg-white text-[#222222]"
+        <header
+          className={`flex h-16 items-center justify-between border-b px-4 lg:hidden ${
+            isDark ? 'border-[#262626] bg-[#141414]' : 'border-[#ebebeb] bg-white'
+          }`}
+        >
+          <Link
+            to={isOnDashboard ? '/' : '/dashboard'}
+            className="inline-flex items-center no-underline"
           >
-            {navOpen ? <X size={18} /> : <List size={18} />}
-          </button>
+            <BrandLogo dark={isDark} size="sm" subtitle="" />
+          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${
+                isDark
+                  ? 'border-[#333333] bg-[#1c1c1c] text-[#e4e4e7]'
+                  : 'border-[#dddddd] bg-white text-[#222222]'
+              }`}
+            >
+              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNavOpen((v) => !v)}
+              aria-expanded={navOpen}
+              aria-label={navOpen ? 'Close menu' : 'Open menu'}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${
+                isDark
+                  ? 'border-[#333333] bg-[#1c1c1c] text-[#e4e4e7]'
+                  : 'border-[#dddddd] bg-white text-[#222222]'
+              }`}
+            >
+              {navOpen ? <X size={18} /> : <List size={18} />}
+            </button>
+          </div>
         </header>
 
         {navOpen && (
-          <div className="border-b border-[#ebebeb] bg-white px-4 py-5 lg:hidden">
+          <div
+            className={`border-b px-4 py-5 lg:hidden ${
+              isDark ? 'border-[#262626] bg-[#141414]' : 'border-[#ebebeb] bg-white'
+            }`}
+          >
             <nav className="space-y-5">
               {renderNavGroup('Workspace', workspaceLinks, () => setNavOpen(false))}
               {renderNavGroup('Administration', adminLinks, () => setNavOpen(false))}
             </nav>
-            <div className="mt-5 border-t border-[#ebebeb] pt-4">
-              <p className="text-sm font-semibold text-[#222222]">{user?.name}</p>
-              <p className="text-xs text-[#6a6a6a]">{user?.email}</p>
+            <div className={`mt-5 border-t pt-4 ${isDark ? 'border-[#262626]' : 'border-[#ebebeb]'}`}>
+              <p className={`text-sm font-semibold ${isDark ? 'text-white' : 'text-[#222222]'}`}>
+                {user?.name}
+              </p>
+              <p className={`text-xs ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
+                {user?.email}
+              </p>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="sdss-btn-3d-secondary mt-3 h-10 w-full text-xs"
+                className={`${signOutBtnClass} h-10`}
               >
                 <SignOut size={15} weight="regular" />
                 Sign out
@@ -214,15 +346,29 @@ export function AppShell({
         )}
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-7 sm:px-8 lg:px-10">
-          <div className="flex flex-col gap-4 border-b border-[#ebebeb] pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div
+            className={`flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between ${
+              isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
+            }`}
+          >
             <div>
               {eyebrow && (
-                <p className="mb-1 text-xs font-medium text-[#6a6a6a]">{eyebrow}</p>
+                <p className={`mb-1 text-xs font-medium ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
+                  {eyebrow}
+                </p>
               )}
-              <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-[#222222] sm:text-[28px]">
+              <h1
+                className={`text-[26px] font-semibold tracking-[-0.02em] sm:text-[28px] ${
+                  isDark ? 'text-white' : 'text-[#222222]'
+                }`}
+              >
                 {title}
               </h1>
-              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#595959]">
+              <p
+                className={`mt-1.5 max-w-2xl text-sm leading-relaxed ${
+                  isDark ? 'text-[#a1a1aa]' : 'text-[#595959]'
+                }`}
+              >
                 {description}
               </p>
             </div>

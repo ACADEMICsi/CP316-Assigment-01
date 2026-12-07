@@ -232,6 +232,85 @@ textarea {
   border-radius: 1rem;
 }
 
+/* Monochrome neutral dark mode scoped strictly to logged-in workspace */
+.sdss-workspace[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  color: #0a0a0a;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d:hover:not(:disabled) {
+  background-color: #e4e4e7;
+  border-color: #e4e4e7;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d:focus-visible {
+  outline-color: #ffffff;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d-ink {
+  background-color: #262626;
+  border-color: #3a3a3a;
+  color: #ffffff;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d-ink:hover:not(:disabled) {
+  background-color: #333333;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d-secondary {
+  background-color: #1c1c1c;
+  border-color: #333333;
+  color: #f4f4f5;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-btn-3d-secondary:hover:not(:disabled) {
+  background-color: #262626;
+  border-color: #52525b;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-glass-card,
+.sdss-workspace[data-theme='dark'] .sdss-admin-card {
+  background-color: #141414;
+  border-color: #2a2a2a;
+  color: #fafafa;
+  box-shadow: none;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-glass-card:hover,
+.sdss-workspace[data-theme='dark'] .sdss-admin-card:hover {
+  border-color: #3f3f46;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-input,
+.sdss-workspace[data-theme='dark'] .sdss-input-dark {
+  background-color: #141414;
+  border-color: #333333;
+  color: #fafafa;
+}
+
+.sdss-workspace[data-theme='dark'] .sdss-input:focus,
+.sdss-workspace[data-theme='dark'] .sdss-input-dark:focus {
+  border-color: #a1a1aa;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12);
+}
+
+.sdss-input-dark {
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid #333333;
+  background-color: #141414;
+  padding: 0 0.875rem;
+  font-size: 0.875rem;
+  color: #fafafa;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
 @keyframes sdssDrawPath {
   from {
     stroke-dashoffset: 360;

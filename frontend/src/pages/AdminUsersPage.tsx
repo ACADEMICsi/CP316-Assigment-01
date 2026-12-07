@@ -33,9 +33,9 @@ import { AppShell } from '../components/AppShell';
 import { useTheme } from '../theme/ThemeContext';
 
 const STATUS_BADGE_DARK: Record<UserStatus, string> = {
-  INVITED: 'border-blue-500/35 bg-blue-500/15 text-[#60a5fa]',
+  INVITED: 'border-[#3f3f46] bg-[#222222] text-[#e4e4e7]',
   ACTIVE: 'border-emerald-500/35 bg-emerald-500/15 text-[#4ade80]',
-  DISABLED: 'border-slate-600/80 bg-slate-800/80 text-slate-300',
+  DISABLED: 'border-[#333333] bg-[#1c1c1c] text-[#a1a1aa]',
   PENDING: 'border-amber-500/35 bg-amber-500/15 text-[#fbbf24]',
   REJECTED: 'border-red-500/35 bg-red-500/15 text-[#f87171]',
 };
@@ -266,8 +266,8 @@ export function AdminUsersPage() {
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                   isDark
-                    ? 'border-blue-500/30 bg-blue-500/15 text-[#60a5fa]'
-                    : 'border-blue-200 bg-blue-50 text-[#2563eb]'
+                    ? 'border-[#333333] bg-[#1c1c1c] text-white'
+                    : 'border-[#e5e7eb] bg-[#faf9f7] text-[#222222]'
                 }`}
               >
                 <Users size={16} weight="bold" aria-hidden="true" />
@@ -312,11 +312,11 @@ export function AdminUsersPage() {
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                   isDark
-                    ? 'border-indigo-500/30 bg-indigo-500/15 text-[#a5b4fc]'
-                    : 'border-indigo-200 bg-indigo-50 text-[#4f46e5]'
+                    ? 'border-[#333333] bg-[#1c1c1c] text-white'
+                    : 'border-[#e5e7eb] bg-[#faf9f7] text-[#222222]'
                 }`}
               >
-                <EnvelopeSimple size={16} weight="bold" aria-hidden="true" />
+                <EnvelopeSimple size={16} weight="regular" aria-hidden="true" />
               </span>
             </div>
             <p className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-[#0f172a]'}`}>
@@ -335,7 +335,7 @@ export function AdminUsersPage() {
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                   isDark
-                    ? 'border-slate-600/60 bg-slate-800/80 text-slate-300'
+                    ? 'border-[#333333] bg-[#1c1c1c] text-[#a1a1aa]'
                     : 'border-slate-200 bg-slate-100 text-slate-600'
                 }`}
               >
@@ -375,7 +375,7 @@ export function AdminUsersPage() {
           <div className={`${cardClass} overflow-hidden`}>
             <div
               className={`flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
-                isDark ? 'border-slate-800/85' : 'border-slate-200/85'
+                isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
               }`}
             >
               <div>
@@ -400,8 +400,8 @@ export function AdminUsersPage() {
                     }}
                     className={`h-9 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                       isDark
-                        ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-blue-500/50 hover:text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-[#0f172a]'
+                        ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8] hover:border-[#52525b] hover:text-white'
+                        : 'border-[#d4d4d4] bg-white text-[#484848] hover:border-[#111827] hover:text-[#111827]'
                     }`}
                   >
                     Reset filters
@@ -419,10 +419,10 @@ export function AdminUsersPage() {
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Filter by name or email..."
                     aria-label="Filter people directory"
-                    className={`h-9 w-full rounded-lg border pl-9 pr-3 text-xs focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/25 ${
+                    className={`h-9 w-full rounded-lg border pl-9 pr-3 text-xs focus:outline-none ${
                       isDark
-                        ? 'border-slate-700/90 bg-[#090d16] text-slate-100 placeholder:text-slate-500'
-                        : 'border-slate-200 bg-white text-[#0f172a] placeholder:text-slate-400'
+                        ? 'border-[#333333] bg-[#0e0e0e] text-white placeholder:text-[#71717a] focus:border-[#a1a1aa]'
+                        : 'border-[#d4d4d4] bg-white text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827]'
                     }`}
                   />
                 </div>
@@ -444,8 +444,8 @@ export function AdminUsersPage() {
                     <tr
                       className={`border-b text-xs font-semibold uppercase tracking-wider ${
                         isDark
-                          ? 'border-slate-800/90 bg-[#090d16]/70 text-slate-400'
-                          : 'border-slate-200/90 bg-slate-50/90 text-slate-500'
+                          ? 'border-[#262626] bg-[#1a1a1a] text-[#a1a1aa]'
+                          : 'border-[#ebebeb] bg-[#faf9f7] text-[#6a6a6a]'
                       }`}
                     >
                       <th className="px-5 py-3.5">Person</th>
@@ -455,7 +455,7 @@ export function AdminUsersPage() {
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-200/80'}`}>
+                  <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                     {filteredUsers.map((u) => {
                       const isSelf = currentUser?.id === u.id;
                       const isProtectedAdmin = !isAdmin && u.role === 'ADMIN';
@@ -471,16 +471,16 @@ export function AdminUsersPage() {
                         <tr
                           key={u.id}
                           className={`transition-colors ${
-                            isDark ? 'hover:bg-slate-900/55' : 'hover:bg-slate-50/80'
+                            isDark ? 'hover:bg-[#1c1c1c]/70' : 'hover:bg-[#faf9f7]'
                           }`}
                         >
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
                                   isDark
-                                    ? 'border-slate-700 bg-gradient-to-br from-slate-800 to-slate-950 text-[#93c5fd]'
-                                    : 'border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 text-[#1d4ed8]'
+                                    ? 'border-[#333333] bg-[#222222] text-white'
+                                    : 'border-[#e5e7eb] bg-[#f4f3f0] text-[#222222]'
                                 }`}
                               >
                                 {getInitials(u.name)}
@@ -499,8 +499,8 @@ export function AdminUsersPage() {
                             <span
                               className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-medium ${
                                 isDark
-                                  ? 'border-slate-800 bg-slate-900/80 text-slate-200'
-                                  : 'border-slate-200 bg-slate-100/80 text-slate-700'
+                                  ? 'border-[#333333] bg-[#1c1c1c] text-[#e4e4e7]'
+                                  : 'border-[#ebebeb] bg-[#faf9f7] text-[#484848]'
                               }`}
                             >
                               {u.department || 'Unassigned'}
@@ -580,8 +580,8 @@ export function AdminUsersPage() {
             <div
               className={`rounded-[14px] border p-6 ${
                 isDark
-                  ? 'border-slate-800 bg-[#0f172a] text-slate-100'
-                  : 'border-slate-200 bg-white text-[#0f172a]'
+                  ? 'border-[#262626] bg-[#141414] text-white'
+                  : 'border-[#ebebeb] bg-white text-[#222222]'
               }`}
             >
               <div className="flex items-start justify-between">
@@ -602,8 +602,8 @@ export function AdminUsersPage() {
                   aria-label="Close add person dialog"
                   className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer ${
                     isDark
-                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-[#0f172a]'
+                      ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8] hover:text-white'
+                      : 'border-[#e5e7eb] bg-[#faf9f7] text-[#595959] hover:text-[#222222]'
                   }`}
                 >
                   <X size={15} weight="bold" />
@@ -736,8 +736,8 @@ export function AdminUsersPage() {
             <div
               className={`rounded-[14px] border p-6 ${
                 isDark
-                  ? 'border-slate-800 bg-[#0f172a] text-slate-100'
-                  : 'border-slate-200 bg-white text-[#0f172a]'
+                  ? 'border-[#262626] bg-[#141414] text-white'
+                  : 'border-[#ebebeb] bg-white text-[#222222]'
               }`}
             >
               <div className="flex items-start justify-between">
@@ -758,8 +758,8 @@ export function AdminUsersPage() {
                   aria-label="Close edit dialog"
                   className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer ${
                     isDark
-                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-[#0f172a]'
+                      ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8] hover:text-white'
+                      : 'border-[#e5e7eb] bg-[#faf9f7] text-[#595959] hover:text-[#222222]'
                   }`}
                 >
                   <X size={15} weight="bold" />

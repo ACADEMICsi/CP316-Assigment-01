@@ -269,15 +269,15 @@ export function AccessControlPage() {
   }
 
   const surface = isDark
-    ? 'border-slate-800 bg-[#0f1623] text-slate-100'
-    : 'border-slate-200 bg-white text-slate-900';
-  const muted = isDark ? 'text-slate-400' : 'text-slate-600';
+    ? 'border-[#262626] bg-[#141414] text-white'
+    : 'border-[#ebebeb] bg-white text-[#222222]';
+  const muted = isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]';
   const inputCls = isDark
-    ? 'h-9 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 text-sm text-slate-100 focus:border-slate-500 focus:outline-none'
-    : 'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-500 focus:outline-none';
+    ? 'h-9 w-full rounded-lg border border-[#333333] bg-[#0e0e0e] px-3 text-sm text-white placeholder:text-[#71717a] focus:border-[#a1a1aa] focus:outline-none'
+    : 'h-9 w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-sm text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827] focus:outline-none';
   const primaryBtn = isDark
-    ? 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-3.5 text-sm font-medium text-slate-900 hover:bg-white disabled:opacity-50 cursor-pointer'
-    : 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer';
+    ? 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-medium text-[#0a0a0a] hover:bg-[#e4e4e7] disabled:opacity-50 cursor-pointer'
+    : 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-sm font-medium text-white hover:bg-[#27272a] disabled:opacity-50 cursor-pointer';
 
   function permBadge(perm: AccessPermission) {
     if (perm === 'MANAGE') {
@@ -287,8 +287,8 @@ export function AccessControlPage() {
     }
     if (perm === 'READ') {
       return isDark
-        ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-        : 'border-sky-200 bg-sky-50 text-sky-800';
+        ? 'border-[#3f3f46] bg-[#222222] text-[#e4e4e7]'
+        : 'border-[#d4d4d4] bg-[#f4f4f5] text-[#222222]';
     }
     return isDark
       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
@@ -312,12 +312,24 @@ export function AccessControlPage() {
     >
       <div className="space-y-6">
         {error && (
-          <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-300 bg-red-50 text-red-800'
+            }`}
+          >
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+            }`}
+          >
             {notice}
           </div>
         )}
@@ -325,7 +337,7 @@ export function AccessControlPage() {
         {/* Clean segmented tabs */}
         <div
           className={`inline-flex rounded-lg border p-1 ${
-            isDark ? 'border-slate-800 bg-[#0b111c]' : 'border-slate-200 bg-slate-100'
+            isDark ? 'border-[#262626] bg-[#0e0e0e]' : 'border-[#ebebeb] bg-[#f4f4f5]'
           }`}
         >
           {(
@@ -345,8 +357,8 @@ export function AccessControlPage() {
                 className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? isDark
-                      ? 'bg-slate-800 text-white'
-                      : 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-[#262626] text-white'
+                      : 'bg-white text-[#111827] shadow-xs'
                     : muted
                 }`}
               >
@@ -369,7 +381,7 @@ export function AccessControlPage() {
                   <table className="w-full text-left text-sm">
                     <thead
                       className={`border-b text-xs uppercase tracking-wide ${
-                        isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+                        isDark ? 'border-[#262626] text-[#a1a1aa]' : 'border-[#ebebeb] text-[#6a6a6a]'
                       }`}
                     >
                       <tr>
@@ -379,7 +391,7 @@ export function AccessControlPage() {
                         <th className="px-4 py-3 font-medium">Your Effective Access</th>
                       </tr>
                     </thead>
-                    <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-100'}>
+                    <tbody className={isDark ? 'divide-y divide-[#262626]' : 'divide-y divide-[#f1f1f1]'}>
                       {collections.map((col) => {
                         const canEditCol = isAdmin || col.callerPermissions.includes('MANAGE');
                         return (
@@ -406,10 +418,12 @@ export function AccessControlPage() {
                                   onClick={() => handleToggleSubjectView(col)}
                                   className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
                                     col.subjectCanView
-                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                      ? isDark
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                        : 'border-emerald-300 bg-emerald-50 text-emerald-800'
                                       : isDark
-                                      ? 'border-slate-700 text-slate-300'
-                                      : 'border-slate-300 text-slate-600'
+                                      ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
+                                      : 'border-[#d4d4d4] text-[#595959]'
                                   }`}
                                 >
                                   {col.subjectCanView ? <Check size={12} /> : <LockSimple size={12} />}
@@ -631,7 +645,7 @@ export function AccessControlPage() {
                 <div className={`rounded-xl border ${surface}`}>
                   <div
                     className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${
-                      isDark ? 'border-slate-800' : 'border-slate-200'
+                      isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
                     }`}
                   >
                     <span className="text-sm font-semibold">
@@ -642,8 +656,8 @@ export function AccessControlPage() {
                       onChange={(e) => setGrantCollectionFilter(e.target.value)}
                       className={`h-8 rounded-lg border px-2.5 text-xs ${
                         isDark
-                          ? 'border-slate-700 bg-[#090d16] text-slate-200'
-                          : 'border-slate-300 bg-white text-slate-700'
+                          ? 'border-[#333333] bg-[#0e0e0e] text-white'
+                          : 'border-[#d4d4d4] bg-white text-[#222222]'
                       }`}
                     >
                       <option value="">All collections</option>
@@ -676,7 +690,7 @@ export function AccessControlPage() {
                             <th className="px-4 py-2.5 font-medium text-right">Action</th>
                           </tr>
                         </thead>
-                        <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-100'}>
+                        <tbody className={isDark ? 'divide-y divide-[#262626]' : 'divide-y divide-[#f1f1f1]'}>
                           {filteredGrants.map((g) => (
                             <tr key={g.id}>
                               <td className="px-4 py-2.5 font-medium">{g.collectionName}</td>
@@ -822,7 +836,7 @@ export function AccessControlPage() {
                               className={`flex items-center justify-between text-xs ${muted}`}
                             >
                               <span>
-                                <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+                                <strong className={isDark ? 'text-white' : 'text-[#222222]'}>
                                   {m.name}
                                 </strong>{' '}
                                 ({m.email})
