@@ -141,7 +141,7 @@ export function AdminHealthPage() {
                     ? 'Probing integrated components...'
                     : health?.overallStatus === 'UP'
                     ? 'All 6 core services operational'
-                    : `Degraded — ${upCount} of ${totalCount} services reachable`}
+                    : `Degraded: ${upCount} of ${totalCount} services reachable`}
                 </h2>
                 <p className={`mt-0.5 text-xs ${muted}`}>
                   {health ? `Last checked ${formatDateTime(health.checkedAt)}` : 'Checking live probes'}

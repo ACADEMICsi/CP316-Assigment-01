@@ -593,7 +593,7 @@ export function DocumentsPage() {
                         </p>
 
                         <p className={`mt-1 text-[11px] ${mutedClass}`}>
-                          {doc.collectionCode || "—"}
+                          {doc.collectionCode || "-"}
                         </p>
                       </td>
 
@@ -610,7 +610,7 @@ export function DocumentsPage() {
                           className="block max-w-[180px] truncate font-mono"
                           title={doc.externalReference || ""}
                         >
-                          {doc.externalReference || "—"}
+                          {doc.externalReference || "-"}
                         </span>
                         {doc.linkCount > 0 && (
                           <span
@@ -624,7 +624,7 @@ export function DocumentsPage() {
 
                       {/* Owner */}
                       <td className="px-4 py-4 text-xs">
-                        {doc.ownerName || doc.apiClientName || "—"}
+                        {doc.ownerName || doc.apiClientName || "-"}
                       </td>
 
                       {/* File size */}

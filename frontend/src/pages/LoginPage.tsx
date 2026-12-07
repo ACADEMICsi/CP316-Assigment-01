@@ -55,16 +55,18 @@ export function LoginPage() {
 
   return (
     <AuthSplitLayout
-      title="Welcome back"
-      subtitle="Sign in with your company-issued account credentials."
-      panelTitle="Central document library for your company"
-      panelSummary="Your department determines which company records are available to you. Files are checked before they become part of the shared library."
+      title="Sign in to SDSS"
+      subtitle="Use your company work email and password to open your library."
+      panelTitle="Your company records, verified and organized"
+      panelSummary="Your department sets which collections you can view or manage. Every file is checked automatically before it enters the shared library."
+      imageSrc="/images/auth-panel.jpg"
+      imageAlt="Sunlit architectural desk with wooden shelving and neatly stacked archival folders"
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#dc2626]"
+            className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#c81e1e]"
           >
             <WarningCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{error}</span>
@@ -72,7 +74,7 @@ export function LoginPage() {
         )}
 
         <div>
-          <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
+          <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#222222]">
             Work email
           </label>
           <input
@@ -88,7 +90,7 @@ export function LoginPage() {
             placeholder="name@company.com"
           />
           {fieldErrors.email && (
-            <p id="login-email-error" className="mt-1.5 text-xs text-[#dc2626]">
+            <p id="login-email-error" className="mt-1.5 text-xs text-[#c81e1e]">
               {fieldErrors.email}
             </p>
           )}
@@ -96,12 +98,12 @@ export function LoginPage() {
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor="login-password" className="block text-xs font-semibold text-[#0f172a]">
+            <label htmlFor="login-password" className="block text-xs font-semibold text-[#222222]">
               Password
             </label>
             <Link
               to="/forgot-password"
-              className="text-xs font-medium text-[#2563eb] hover:text-[#1d4ed8] hover:underline"
+              className="text-xs font-medium text-[#222222] underline underline-offset-2 transition-colors hover:text-[#000000]"
             >
               Forgot password?
             </Link>
@@ -122,13 +124,13 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md text-[#64748b] hover:text-[#0f172a]"
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#6a6a6a] transition-colors hover:text-[#222222] cursor-pointer"
             >
               {showPassword ? <EyeSlash size={18} weight="regular" /> : <Eye size={18} weight="regular" />}
             </button>
           </div>
           {fieldErrors.password && (
-            <p id="login-password-error" className="mt-1.5 text-xs text-[#dc2626]">
+            <p id="login-password-error" className="mt-1.5 text-xs text-[#c81e1e]">
               {fieldErrors.password}
             </p>
           )}
@@ -137,24 +139,29 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="sdss-btn-3d h-11 w-full px-5 text-sm"
+          className="sdss-btn-3d h-12 w-full px-5 text-sm"
         >
           {submitting ? 'Signing in...' : 'Log in'}
         </button>
 
-        <div className="border-t border-[#e2e8f0] pt-5 text-xs leading-relaxed text-[#64748b] space-y-2">
+        <div className="space-y-2 border-t border-[#ebebeb] pt-5 text-xs leading-relaxed text-[#595959]">
           <p>
-            New employee? Ask HR or your system administrator for a single-use account setup link,
-            or{' '}
-            <Link to="/set-password" className="font-medium text-[#0f172a] underline underline-offset-2">
+            New employee? Ask HR or an administrator for your single-use account setup link, or{' '}
+            <Link
+              to="/set-password"
+              className="font-medium text-[#222222] underline underline-offset-2 transition-colors hover:text-[#000000]"
+            >
               enter an existing setup token
             </Link>
             .
           </p>
           <p>
             External developer or partner system?{' '}
-            <Link to="/developers" className="font-medium text-[#0f172a] underline underline-offset-2">
-              Apply for API access at /developers
+            <Link
+              to="/developers"
+              className="font-medium text-[#222222] underline underline-offset-2 transition-colors hover:text-[#000000]"
+            >
+              Request integration access
             </Link>
             .
           </p>

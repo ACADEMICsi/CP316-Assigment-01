@@ -6,101 +6,10 @@ import { formatDateTime, type DocumentRecord } from '../api/documents';
 import { useTheme } from '../theme/ThemeContext';
 
 /**
- * Dual-theme animated artistic gradient mesh + architectural vector grid backdrop.
+ * Light-only workspace keeps surfaces calm without decorative background blobs or grids.
  */
 export function ShellBackdropArtwork() {
-  const { isDark } = useTheme();
-
-  return (
-    <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      aria-hidden="true"
-    >
-      <div
-        className={`sdss-aurora-drift absolute -left-36 -top-32 h-[540px] w-[620px] rounded-full blur-3xl ${
-          isDark ? 'opacity-30' : 'opacity-38'
-        }`}
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle at 35% 35%, rgba(37, 99, 235, 0.45), rgba(99, 102, 241, 0.18) 55%, transparent 76%)'
-            : 'radial-gradient(circle at 35% 35%, rgba(59, 130, 246, 0.28), rgba(99, 102, 241, 0.14) 55%, transparent 76%)',
-        }}
-      />
-      <div
-        className={`sdss-aurora-drift absolute right-[-140px] top-16 h-[560px] w-[640px] rounded-full blur-3xl ${
-          isDark ? 'opacity-25' : 'opacity-32'
-        }`}
-        style={{
-          animationDelay: '-6s',
-          background: isDark
-            ? 'radial-gradient(circle at 60% 40%, rgba(236, 72, 153, 0.34), rgba(59, 130, 246, 0.24) 55%, transparent 78%)'
-            : 'radial-gradient(circle at 60% 40%, rgba(236, 72, 153, 0.22), rgba(59, 130, 246, 0.18) 55%, transparent 78%)',
-        }}
-      />
-      <div
-        className={`sdss-glow-pulse absolute bottom-[-160px] left-1/3 h-[420px] w-[560px] rounded-full blur-3xl ${
-          isDark ? 'opacity-20' : 'opacity-25'
-        }`}
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.22), rgba(37, 99, 235, 0.16) 55%, transparent 78%)'
-            : 'radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.16), rgba(99, 102, 241, 0.12) 55%, transparent 78%)',
-        }}
-      />
-
-      <svg
-        className={`absolute inset-0 h-full w-full ${isDark ? 'opacity-[0.22]' : 'opacity-[0.34]'}`}
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <pattern id="sdss-shell-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path
-              d="M 40 0 L 0 0 0 40"
-              fill="none"
-              stroke={isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.22)'}
-              strokeWidth="1"
-            />
-          </pattern>
-          <radialGradient id="sdss-shell-grid-mask-grad" cx="55%" cy="22%" r="68%">
-            <stop offset="0%" stopColor="white" stopOpacity="1" />
-            <stop offset="100%" stopColor="white" stopOpacity="0" />
-          </radialGradient>
-          <mask id="sdss-shell-grid-mask">
-            <rect width="100%" height="100%" fill="url(#sdss-shell-grid-mask-grad)" />
-          </mask>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#sdss-shell-grid)" mask="url(#sdss-shell-grid-mask)" />
-        <g transform="translate(1160 110)" opacity={isDark ? '0.35' : '0.45'}>
-          <circle
-            cx="0"
-            cy="0"
-            r="140"
-            fill="none"
-            stroke={isDark ? 'rgba(96, 165, 250, 0.22)' : 'rgba(37, 99, 235, 0.16)'}
-            strokeWidth="1"
-            strokeDasharray="4 6"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="220"
-            fill="none"
-            stroke={isDark ? 'rgba(129, 140, 248, 0.14)' : 'rgba(99, 102, 241, 0.12)'}
-            strokeWidth="1"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="300"
-            fill="none"
-            stroke={isDark ? 'rgba(244, 114, 182, 0.1)' : 'rgba(236, 72, 153, 0.1)'}
-            strokeWidth="1"
-            strokeDasharray="8 10"
-          />
-        </g>
-      </svg>
-    </div>
-  );
+  return null;
 }
 
 export const AdminBackdropArtwork = ShellBackdropArtwork;

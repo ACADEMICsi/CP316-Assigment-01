@@ -676,7 +676,7 @@ export function SystemsPage() {
                               <td className="px-4 py-3">{delivery.eventType}</td>
                               <td className="max-w-56 truncate px-4 py-3" title={delivery.target}>{delivery.target}</td>
                               <td className="px-4 py-3"><span className={`rounded border px-2 py-0.5 ${delivery.status === 'SENT' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{delivery.status}</span></td>
-                              <td className="px-4 py-3">{delivery.httpStatus ?? '—'}</td>
+                              <td className="px-4 py-3">{delivery.httpStatus ?? '-'}</td>
                               <td className="whitespace-nowrap px-4 py-3">{formatDateTime(delivery.createdAt)}</td>
                             </tr>
                           ))}

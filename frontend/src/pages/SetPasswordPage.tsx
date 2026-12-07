@@ -72,24 +72,26 @@ export function SetPasswordPage() {
   return (
     <AuthSplitLayout
       title="Set your password"
-      subtitle="Use a long passphrase you can remember. Spaces and pasted passphrases are welcome."
+      subtitle="Choose a long passphrase you can remember. Spaces and password managers are welcome."
       panelTitle="Single-use account setup"
-      panelSummary="Setup and reset links expire after 24 hours and can only be used once. Once saved, your account becomes active immediately."
+      panelSummary="Setup links expire after 24 hours and work only once. As soon as your password is saved, your account becomes active."
+      imageSrc="/images/feature-scan.jpg"
+      imageAlt="Neatly organized archival folders and linen binders on a calm light surface"
     >
       {completed ? (
         <div className="space-y-6">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
             <div className="flex items-start gap-3">
-              <CheckCircle size={20} weight="regular" className="mt-0.5 shrink-0 text-[#16a34a]" aria-hidden="true" />
-              <div className="space-y-1 text-sm text-[#334155]">
-                <p className="font-semibold text-[#0f172a]">Password saved</p>
+              <CheckCircle size={20} weight="regular" className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
+              <div className="space-y-1 text-sm text-[#484848]">
+                <p className="font-semibold text-[#222222]">Password saved</p>
                 <p>Your account is now active. Sign in with your email and new password.</p>
               </div>
             </div>
           </div>
           <Link
             to="/login"
-            className="sdss-btn-3d h-11 w-full px-5 text-sm"
+            className="sdss-btn-3d h-12 w-full px-5 text-sm no-underline"
           >
             Continue to log in
           </Link>
@@ -99,7 +101,7 @@ export function SetPasswordPage() {
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#dc2626]"
+              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-[#c81e1e]"
             >
               <WarningCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>{error}</span>
@@ -108,7 +110,7 @@ export function SetPasswordPage() {
 
           {!tokenFromUrl && (
             <div>
-              <label htmlFor="setup-token" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
+              <label htmlFor="setup-token" className="mb-1.5 block text-xs font-semibold text-[#222222]">
                 Setup token
               </label>
               <input
@@ -119,16 +121,16 @@ export function SetPasswordPage() {
                 onChange={(e) => setToken(e.target.value)}
                 aria-invalid={Boolean(fieldErrors.token)}
                 className="sdss-input"
-                placeholder="Paste the token from your administrator link"
+                placeholder="Paste the token from your setup link"
               />
               {fieldErrors.token && (
-                <p className="mt-1.5 text-xs text-[#dc2626]">{fieldErrors.token}</p>
+                <p className="mt-1.5 text-xs text-[#c81e1e]">{fieldErrors.token}</p>
               )}
             </div>
           )}
 
           <div>
-            <label htmlFor="setup-password" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
+            <label htmlFor="setup-password" className="mb-1.5 block text-xs font-semibold text-[#222222]">
               New password
             </label>
             <div className="relative">
@@ -147,18 +149,18 @@ export function SetPasswordPage() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md text-[#64748b] hover:text-[#0f172a]"
+                className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#6a6a6a] transition-colors hover:text-[#222222] cursor-pointer"
               >
                 {showPassword ? <EyeSlash size={18} weight="regular" /> : <Eye size={18} weight="regular" />}
               </button>
             </div>
             {fieldErrors.password && (
-              <p className="mt-1.5 text-xs text-[#dc2626]">{fieldErrors.password}</p>
+              <p className="mt-1.5 text-xs text-[#c81e1e]">{fieldErrors.password}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="setup-confirm" className="mb-1.5 block text-xs font-semibold text-[#0f172a]">
+            <label htmlFor="setup-confirm" className="mb-1.5 block text-xs font-semibold text-[#222222]">
               Confirm password
             </label>
             <div className="relative">
@@ -176,28 +178,28 @@ export function SetPasswordPage() {
                 type="button"
                 onClick={() => setShowConfirm((prev) => !prev)}
                 aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md text-[#64748b] hover:text-[#0f172a]"
+                className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#6a6a6a] transition-colors hover:text-[#222222] cursor-pointer"
               >
                 {showConfirm ? <EyeSlash size={18} weight="regular" /> : <Eye size={18} weight="regular" />}
               </button>
             </div>
             {fieldErrors.confirmPassword && (
-              <p className="mt-1.5 text-xs text-[#dc2626]">{fieldErrors.confirmPassword}</p>
+              <p className="mt-1.5 text-xs text-[#c81e1e]">{fieldErrors.confirmPassword}</p>
             )}
           </div>
 
           <div
             id="password-rules"
-            className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 text-xs leading-relaxed text-[#334155]"
+            className="rounded-xl border border-[#ebebeb] bg-[#faf9f7] px-4 py-3 text-xs leading-relaxed text-[#484848]"
           >
-            <p className="font-semibold text-[#0f172a]">Password rules</p>
+            <p className="font-semibold text-[#222222]">Password rules</p>
             <ul className="mt-1.5 list-disc space-y-1 pl-4">
               <li>Use 15 to 64 characters (up to 72 bytes maximum).</li>
               <li>Spaces and pasting from a password manager are allowed.</li>
               <li>No special symbols or numbers are required; avoid common phrases.</li>
             </ul>
             {password.length > 0 && (
-              <p className="mt-2 font-medium text-[#64748b] tabular-nums">
+              <p className="mt-2 font-medium text-[#6a6a6a] tabular-nums">
                 Current length: {password.length} characters ({byteLength} / 72 bytes)
               </p>
             )}
@@ -206,7 +208,7 @@ export function SetPasswordPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="sdss-btn-3d h-11 w-full px-5 text-sm"
+            className="sdss-btn-3d h-12 w-full px-5 text-sm"
           >
             {submitting ? 'Saving password...' : 'Save password'}
           </button>

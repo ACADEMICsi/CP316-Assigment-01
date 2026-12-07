@@ -300,7 +300,7 @@ export function AccessControlPage() {
       return groups.map((g) => ({ id: g.id, label: `${g.name} (${g.code})` }));
     }
     if (grantPrincipalType === 'USER') {
-      return users.map((u) => ({ id: u.id, label: `${u.name} — ${u.email}` }));
+      return users.map((u) => ({ id: u.id, label: `${u.name} (${u.email})` }));
     }
     return clients.map((c) => ({ id: c.id, label: `${c.name} (${c.keyPrefix}...)` }));
   }, [grantPrincipalType, groups, users, clients]);
@@ -398,7 +398,7 @@ export function AccessControlPage() {
                                 <p className={`mt-0.5 text-xs ${muted}`}>{col.description}</p>
                               )}
                             </td>
-                            <td className="px-4 py-3">{col.ownerDepartmentName ?? '—'}</td>
+                            <td className="px-4 py-3">{col.ownerDepartmentName ?? '-'}</td>
                             <td className="px-4 py-3">
                               {canEditCol ? (
                                 <button
@@ -698,7 +698,7 @@ export function AccessControlPage() {
                               <td className={`px-4 py-2.5 text-xs ${muted}`}>
                                 {g.expiresAt ? formatDateTime(g.expiresAt) : 'No end date'}
                               </td>
-                              <td className={`px-4 py-2.5 text-xs ${muted}`}>{g.reason ?? '—'}</td>
+                              <td className={`px-4 py-2.5 text-xs ${muted}`}>{g.reason ?? '-'}</td>
                               <td className="px-4 py-2.5 text-right">
                                 <button
                                   type="button"
