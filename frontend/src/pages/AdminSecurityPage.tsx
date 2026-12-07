@@ -148,8 +148,8 @@ export function AdminSecurityPage() {
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                   isDark
-                    ? 'border-blue-500/30 bg-blue-500/15 text-[#60a5fa]'
-                    : 'border-blue-200 bg-blue-50 text-[#2563eb]'
+                    ? 'border-[#333333] bg-[#1c1c1c] text-white'
+                    : 'border-[#e5e7eb] bg-[#faf9f7] text-[#222222]'
                 }`}
               >
                 <FileText size={16} weight="bold" aria-hidden="true" />
@@ -252,7 +252,7 @@ export function AdminSecurityPage() {
           <div className={`${cardClass} overflow-hidden`}>
             <div
               className={`flex flex-col gap-3 border-b px-5 py-4 lg:flex-row lg:items-center lg:justify-between ${
-                isDark ? 'border-slate-800/85' : 'border-slate-200/85'
+                isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
               }`}
             >
               <div className="flex flex-wrap items-center gap-1.5">
@@ -273,11 +273,11 @@ export function AdminSecurityPage() {
                       className={`h-8 rounded-lg border px-3 text-xs font-semibold transition-all cursor-pointer ${
                         active
                           ? isDark
-                            ? 'border-[#3b82f6] bg-blue-500/20 text-white shadow-[0_0_0_1px_rgba(59,130,246,0.3)]'
-                            : 'border-[#2563eb] bg-blue-50 text-[#1d4ed8] shadow-[0_0_0_1px_rgba(37,99,235,0.2)]'
+                            ? 'border-white bg-white text-[#0a0a0a]'
+                            : 'border-[#111827] bg-[#111827] text-white'
                           : isDark
-                          ? 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-white'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#0f172a]'
+                          ? 'border-[#333333] bg-[#1c1c1c] text-[#a1a1aa] hover:border-[#52525b] hover:text-white'
+                          : 'border-[#dddddd] bg-white text-[#595959] hover:border-[#111827] hover:text-[#111827]'
                       }`}
                     >
                       {tab.label}
@@ -298,10 +298,10 @@ export function AdminSecurityPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search document, ref, or owner..."
                   aria-label="Filter scan records"
-                  className={`h-9 w-full rounded-lg border pl-9 pr-3 text-xs focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/25 ${
+                  className={`h-9 w-full rounded-lg border pl-9 pr-3 text-xs focus:outline-none ${
                     isDark
-                      ? 'border-slate-700/90 bg-[#090d16] text-slate-100 placeholder:text-slate-500'
-                      : 'border-slate-200 bg-white text-[#0f172a] placeholder:text-slate-400'
+                      ? 'border-[#333333] bg-[#0e0e0e] text-white placeholder:text-[#71717a] focus:border-[#a1a1aa]'
+                      : 'border-[#d4d4d4] bg-white text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827]'
                   }`}
                 />
               </div>
@@ -324,8 +324,8 @@ export function AdminSecurityPage() {
                     <tr
                       className={`border-b text-xs font-semibold uppercase tracking-wider ${
                         isDark
-                          ? 'border-slate-800/90 bg-[#090d16]/70 text-slate-400'
-                          : 'border-slate-200/90 bg-slate-50/90 text-slate-500'
+                          ? 'border-[#262626] bg-[#1a1a1a] text-[#a1a1aa]'
+                          : 'border-[#ebebeb] bg-[#faf9f7] text-[#6a6a6a]'
                       }`}
                     >
                       <th className="px-5 py-3.5">Document</th>
@@ -337,12 +337,12 @@ export function AdminSecurityPage() {
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-200/80'}`}>
+                  <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                     {filteredDocs.map((doc) => (
                       <tr
                         key={doc.id}
                         className={`transition-colors ${
-                          isDark ? 'hover:bg-slate-900/55' : 'hover:bg-slate-50/80'
+                          isDark ? 'hover:bg-[#1c1c1c]/70' : 'hover:bg-[#faf9f7]'
                         }`}
                       >
                         <td className="px-5 py-3.5">
@@ -350,8 +350,8 @@ export function AdminSecurityPage() {
                             <span
                               className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
                                 isDark
-                                  ? 'border-slate-700 bg-slate-900 text-[#93c5fd]'
-                                  : 'border-blue-200 bg-blue-50 text-[#1d4ed8]'
+                                  ? 'border-[#333333] bg-[#1c1c1c] text-[#e4e4e7]'
+                                  : 'border-[#e5e7eb] bg-[#faf9f7] text-[#222222]'
                               }`}
                             >
                               {doc.fileExtension}

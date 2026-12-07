@@ -246,15 +246,15 @@ export function SystemsPage() {
   }
 
   const surface = isDark
-    ? 'border-slate-800 bg-[#0f1623] text-slate-100'
-    : 'border-slate-200 bg-white text-slate-900';
-  const muted = isDark ? 'text-slate-400' : 'text-slate-600';
+    ? 'border-[#262626] bg-[#141414] text-white'
+    : 'border-[#ebebeb] bg-white text-[#222222]';
+  const muted = isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]';
   const inputCls = isDark
-    ? 'h-9 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 text-sm text-slate-100 focus:border-slate-500 focus:outline-none'
-    : 'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-500 focus:outline-none';
+    ? 'h-9 w-full rounded-lg border border-[#333333] bg-[#0e0e0e] px-3 text-sm text-white placeholder:text-[#71717a] focus:border-[#a1a1aa] focus:outline-none'
+    : 'h-9 w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-sm text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827] focus:outline-none';
   const primaryBtn = isDark
-    ? 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-3.5 text-sm font-medium text-slate-900 hover:bg-white disabled:opacity-50 cursor-pointer'
-    : 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer';
+    ? 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-medium text-[#0a0a0a] hover:bg-[#e4e4e7] disabled:opacity-50 cursor-pointer'
+    : 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-sm font-medium text-white hover:bg-[#27272a] disabled:opacity-50 cursor-pointer';
 
   const apiOrigin = window.location.origin.includes(':5173')
     ? 'http://localhost:8080'
@@ -267,12 +267,24 @@ export function SystemsPage() {
     >
       <div className="space-y-6">
         {error && (
-          <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-300 bg-red-50 text-red-800'
+            }`}
+          >
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+            }`}
+          >
             {notice}
           </div>
         )}
@@ -306,7 +318,7 @@ export function SystemsPage() {
               <code
                 className={`flex-1 overflow-x-auto rounded-lg border px-3 py-2 font-mono text-xs ${
                   isDark
-                    ? 'border-amber-500/30 bg-[#090d16] text-amber-200'
+                    ? 'border-amber-500/30 bg-[#0e0e0e] text-amber-200'
                     : 'border-amber-200 bg-white text-slate-900'
                 }`}
               >
@@ -320,7 +332,13 @@ export function SystemsPage() {
             {issuedKey.webhookSecret && (
               <div className="border-t border-amber-300/60 pt-3 space-y-2">
                 <p className="text-xs font-semibold">Webhook signing secret (shown once)</p>
-                <code className="block overflow-x-auto rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-xs text-slate-900">
+                <code
+                  className={`block overflow-x-auto rounded-lg border px-3 py-2 font-mono text-xs ${
+                    isDark
+                      ? 'border-amber-500/30 bg-[#0e0e0e] text-amber-200'
+                      : 'border-amber-200 bg-white text-[#222222]'
+                  }`}
+                >
                   {issuedKey.webhookSecret}
                 </code>
                 <p className="text-xs opacity-85">Store this secret securely; SDSS will not show it again.</p>
@@ -336,7 +354,7 @@ export function SystemsPage() {
                   <code
                     className={`flex-1 overflow-x-auto rounded-lg border px-3 py-2 font-mono text-xs ${
                       isDark
-                        ? 'border-amber-500/30 bg-[#090d16] text-amber-200'
+                        ? 'border-amber-500/30 bg-[#0e0e0e] text-amber-200'
                         : 'border-amber-200 bg-white text-slate-900'
                     }`}
                   >
@@ -355,7 +373,7 @@ export function SystemsPage() {
         {/* Tabs */}
         <div
           className={`inline-flex flex-wrap rounded-lg border p-1 ${
-            isDark ? 'border-slate-800 bg-[#0b111c]' : 'border-slate-200 bg-slate-100'
+            isDark ? 'border-[#262626] bg-[#0e0e0e]' : 'border-[#ebebeb] bg-[#f4f4f5]'
           }`}
         >
           {(
@@ -385,8 +403,8 @@ export function SystemsPage() {
                 className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? isDark
-                      ? 'bg-slate-800 text-white'
-                      : 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-[#262626] text-white'
+                      : 'bg-white text-[#111827] shadow-xs'
                     : muted
                 }`}
               >
@@ -423,8 +441,8 @@ export function SystemsPage() {
                                   : reg.status === 'REJECTED'
                                   ? 'border-red-300 bg-red-50 text-red-800'
                                   : isDark
-                                  ? 'border-slate-700 bg-slate-800 text-slate-200'
-                                  : 'border-slate-300 bg-slate-100 text-slate-700'
+                                  ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
+                                  : 'border-[#d4d4d4] bg-[#f4f4f5] text-[#484848]'
                               }`}
                             >
                               {reg.status.replace('_', ' ')}
@@ -454,7 +472,7 @@ export function SystemsPage() {
                           <table className="w-full text-left text-xs">
                             <thead
                               className={`border-b uppercase tracking-wide ${
-                                isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+                                isDark ? 'border-[#262626] text-[#a1a1aa]' : 'border-[#ebebeb] text-[#6a6a6a]'
                               }`}
                             >
                               <tr>
@@ -464,7 +482,7 @@ export function SystemsPage() {
                                 <th className="py-2 text-right font-medium">Collection Owner Action</th>
                               </tr>
                             </thead>
-                            <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-100'}>
+                            <tbody className={isDark ? 'divide-y divide-[#262626]' : 'divide-y divide-[#f1f1f1]'}>
                               {reg.grants.map((g) => (
                                 <tr key={g.id}>
                                   <td className="py-2.5 pr-4 font-medium">{g.collectionName}</td>
@@ -587,8 +605,8 @@ export function SystemsPage() {
                     placeholder="Explain what documents this system submits, scans, or reads from SDSS."
                     className={`w-full rounded-lg border p-3 text-sm focus:outline-none ${
                       isDark
-                        ? 'border-slate-700 bg-[#090d16] text-slate-100'
-                        : 'border-slate-300 bg-white text-slate-900'
+                        ? 'border-[#333333] bg-[#0e0e0e] text-white placeholder:text-[#71717a] focus:border-[#a1a1aa]'
+                        : 'border-[#d4d4d4] bg-white text-[#222222] placeholder:text-[#8c8c8c] focus:border-[#111827]'
                     }`}
                   />
                 </div>
@@ -612,7 +630,7 @@ export function SystemsPage() {
                   </label>
                   <div
                     className={`divide-y rounded-lg border ${
-                      isDark ? 'divide-slate-800 border-slate-800' : 'divide-slate-200 border-slate-200'
+                      isDark ? 'divide-[#262626] border-[#262626]' : 'divide-[#ebebeb] border-[#ebebeb]'
                     }`}
                   >
                     {collections
@@ -658,7 +676,7 @@ export function SystemsPage() {
             {tab === 'clients' && isAdmin && (
               <div className="space-y-4">
                 <section className={`overflow-hidden rounded-xl border ${surface}`}>
-                  <div className="border-b border-slate-200 px-5 py-4">
+                  <div className={`border-b px-5 py-4 ${isDark ? 'border-[#262626]' : 'border-[#ebebeb]'}`}>
                     <h2 className="text-sm font-semibold">Recent Deliveries</h2>
                   </div>
                   {deliveries.length === 0 ? (
@@ -666,10 +684,10 @@ export function SystemsPage() {
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-500">
+                        <thead className={isDark ? 'bg-[#1a1a1a] text-[#a1a1aa]' : 'bg-[#faf9f7] text-[#6a6a6a]'}>
                           <tr>{['Channel', 'Event', 'Target', 'Status', 'HTTP', 'Time'].map((heading) => <th key={heading} className="px-4 py-2.5 font-medium">{heading}</th>)}</tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                           {deliveries.map((delivery) => (
                             <tr key={delivery.id}>
                               <td className="px-4 py-3">{delivery.channel}</td>
@@ -727,8 +745,8 @@ export function SystemsPage() {
                               onClick={() => handleRotate(client.id)}
                               className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium cursor-pointer ${
                                 isDark
-                                  ? 'border-slate-700 text-slate-200 hover:bg-slate-800'
-                                  : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  ? 'border-[#333333] bg-[#1c1c1c] text-white hover:bg-[#262626]'
+                                  : 'border-[#d4d4d4] text-[#222222] hover:bg-[#faf9f7]'
                               }`}
                             >
                               <ArrowsClockwise size={13} />
@@ -752,8 +770,8 @@ export function SystemsPage() {
                             key={g.grantId}
                             className={`rounded border px-2 py-0.5 text-xs ${
                               isDark
-                                ? 'border-slate-700 bg-slate-800/70 text-slate-200'
-                                : 'border-slate-200 bg-slate-50 text-slate-700'
+                                ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
+                                : 'border-[#ebebeb] bg-[#faf9f7] text-[#484848]'
                             }`}
                           >
                             {g.collectionCode}: <strong>{g.permission}</strong>
@@ -777,7 +795,7 @@ export function SystemsPage() {
                   <table className="w-full text-left text-sm">
                     <thead
                       className={`border-b text-xs uppercase tracking-wide ${
-                        isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+                        isDark ? 'border-[#262626] text-[#a1a1aa]' : 'border-[#ebebeb] text-[#6a6a6a]'
                       }`}
                     >
                       <tr>
@@ -788,7 +806,7 @@ export function SystemsPage() {
                         <th className="px-4 py-3 text-right font-medium">Offboard</th>
                       </tr>
                     </thead>
-                    <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-100'}>
+                    <tbody className={isDark ? 'divide-y divide-[#262626]' : 'divide-y divide-[#f1f1f1]'}>
                       {developers.map((dev) => (
                         <tr key={dev.id}>
                           <td className="px-4 py-3">
@@ -842,7 +860,7 @@ export function SystemsPage() {
                     <p className="mb-1.5 font-semibold text-sm">1. Check your effective collection grants</p>
                     <pre
                       className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-slate-800 bg-[#090d16]' : 'border-slate-200 bg-slate-50'
+                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
                       }`}
                     >{`curl -s "${apiOrigin}/api/v1/grants/me" \\
   -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
@@ -854,7 +872,7 @@ export function SystemsPage() {
                     </p>
                     <pre
                       className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-slate-800 bg-[#090d16]' : 'border-slate-200 bg-slate-50'
+                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
                       }`}
                     >{`curl -s -X POST "${apiOrigin}/api/v1/documents" \\
   -H "X-API-Key: sdss_live_YOUR_KEY" \\
@@ -871,7 +889,7 @@ export function SystemsPage() {
                     </p>
                     <pre
                       className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-slate-800 bg-[#090d16]' : 'border-slate-200 bg-slate-50'
+                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
                       }`}
                     >{`curl -s "${apiOrigin}/api/v1/documents/{documentId}/text" \\
   -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
@@ -883,7 +901,7 @@ export function SystemsPage() {
                     </p>
                     <pre
                       className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-slate-800 bg-[#090d16]' : 'border-slate-200 bg-slate-50'
+                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
                       }`}
                     >{`curl -s "${apiOrigin}/api/v1/documents?externalReference=DEAL-2026-041" \\
   -H "X-API-Key: sdss_live_YOUR_KEY" \\

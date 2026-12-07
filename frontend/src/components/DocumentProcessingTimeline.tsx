@@ -322,8 +322,8 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
-              ? 'border-blue-500/40 bg-blue-500/15 text-[#3b82f6]'
-              : 'border-blue-200 bg-blue-50 text-[#2563eb]'
+              ? 'border-[#52525b] bg-[#222222] text-white'
+              : 'border-[#d4d4d4] bg-[#f4f4f5] text-[#111827]'
           }`}
         >
           <SpinnerGap size={16} className="animate-spin" />
@@ -358,8 +358,8 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
-              ? 'border-slate-700 bg-slate-900 text-slate-400'
-              : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
+              ? 'border-[#333333] bg-[#1c1c1c] text-[#a1a1aa]'
+              : 'border-[#e5e7eb] bg-[#faf9f7] text-[#6a6a6a]'
           }`}
         >
           <MinusCircle size={16} weight="regular" />
@@ -370,8 +370,8 @@ function StageIcon({ state, dark }: { state: TimelineStageState; dark: boolean }
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full border ${
             dark
-              ? 'border-slate-700 bg-slate-900 text-slate-400'
-              : 'border-[#e2e8f0] bg-white text-[#64748b]'
+              ? 'border-[#333333] bg-[#1c1c1c] text-[#a1a1aa]'
+              : 'border-[#e5e7eb] bg-white text-[#6a6a6a]'
           }`}
         >
           <Clock size={16} weight="regular" />
@@ -404,25 +404,25 @@ export function DocumentProcessingTimeline({
                 ? 'bg-red-500/40'
                 : 'bg-red-300'
               : dark
-              ? 'bg-[#243247]'
-              : 'bg-[#e2e8f0]';
+              ? 'bg-[#2a2a2a]'
+              : 'bg-[#e5e7eb]';
 
           const statePill =
             stage.state === 'Completed'
               ? dark
-                ? 'border-emerald-500/30 bg-emerald-500/15 text-[#22c55e]'
-                : 'border-emerald-200 bg-emerald-50 text-[#16a34a]'
+                ? 'border-emerald-500/30 bg-emerald-500/15 text-[#4ade80]'
+                : 'border-emerald-200 bg-emerald-50 text-[#15803d]'
               : stage.state === 'Failed'
               ? dark
-                ? 'border-red-500/30 bg-red-500/15 text-[#ef4444]'
+                ? 'border-red-500/30 bg-red-500/15 text-[#f87171]'
                 : 'border-red-200 bg-red-50 text-[#dc2626]'
               : stage.state === 'Awaiting retry'
               ? dark
-                ? 'border-amber-500/30 bg-amber-500/15 text-[#f59e0b]'
+                ? 'border-amber-500/30 bg-amber-500/15 text-[#fbbf24]'
                 : 'border-amber-200 bg-amber-50 text-[#d97706]'
               : dark
-              ? 'border-slate-700 bg-[#0b1220] text-slate-300'
-              : 'border-[#e2e8f0] bg-white text-[#64748b]';
+              ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
+              : 'border-[#e5e7eb] bg-white text-[#6a6a6a]';
 
           return (
             <li key={stage.id} className="relative pb-6">
@@ -440,20 +440,20 @@ export function DocumentProcessingTimeline({
                 <div
                   className={`min-w-0 flex-1 rounded-xl border p-3.5 ${
                     dark
-                      ? 'border-slate-800 bg-[#090d16]/75'
-                      : 'border-slate-200/90 bg-slate-50/90'
+                      ? 'border-[#262626] bg-[#0e0e0e]'
+                      : 'border-[#ebebeb] bg-[#faf9f7]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
                         className={`font-mono text-xs font-semibold tabular-nums ${
-                          dark ? 'text-slate-400' : 'text-[#64748b]'
+                          dark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'
                         }`}
                       >
                         0{stage.stepNumber}
                       </span>
-                      <h4 className={`text-sm font-semibold ${dark ? 'text-white' : 'text-[#0f172a]'}`}>
+                      <h4 className={`text-sm font-semibold ${dark ? 'text-white' : 'text-[#222222]'}`}>
                         {stage.title}
                       </h4>
                     </div>
@@ -463,15 +463,15 @@ export function DocumentProcessingTimeline({
                   </div>
 
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className={dark ? 'font-medium text-[#60a5fa]' : 'font-medium text-[#2563eb]'}>
+                    <span className={dark ? 'font-medium text-[#d4d4d8]' : 'font-medium text-[#484848]'}>
                       {stage.componentName}
                     </span>
-                    <span className={`tabular-nums ${dark ? 'text-slate-400' : 'text-[#64748b]'}`}>
+                    <span className={`tabular-nums ${dark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
                       {stage.timestamp ? formatDateTime(stage.timestamp) : 'Timestamp pending'}
                     </span>
                   </div>
 
-                  <p className={`mt-2 text-xs leading-5 ${dark ? 'text-slate-300' : 'text-[#334155]'}`}>
+                  <p className={`mt-2 text-xs leading-5 ${dark ? 'text-[#d4d4d8]' : 'text-[#484848]'}`}>
                     {stage.result}
                   </p>
 

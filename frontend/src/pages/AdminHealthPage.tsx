@@ -80,12 +80,12 @@ export function AdminHealthPage() {
   }
 
   const surface = isDark
-    ? 'border-slate-800 bg-[#0f172a]/90 text-slate-100'
-    : 'border-slate-200 bg-white text-[#0f172a]';
-  const muted = isDark ? 'text-slate-400' : 'text-slate-600';
+    ? 'border-[#262626] bg-[#141414] text-white'
+    : 'border-[#ebebeb] bg-white text-[#222222]';
+  const muted = isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]';
   const subtleBtn = isDark
-    ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-    : 'border-slate-200 bg-white text-[#0f172a] hover:bg-slate-50';
+    ? 'border-[#333333] bg-[#1c1c1c] text-white hover:bg-[#262626]'
+    : 'border-[#dddddd] bg-white text-[#222222] hover:bg-[#faf9f7]';
 
   const upCount = health?.components.filter((c) => c.status === 'UP').length ?? 0;
   const totalCount = health?.components.length ?? 6;
@@ -121,7 +121,13 @@ export function AdminHealthPage() {
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isDark
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-300 bg-red-50 text-red-800'
+            }`}
+          >
             {error}
           </div>
         )}
@@ -198,7 +204,7 @@ export function AdminHealthPage() {
 
                 <div
                   className={`mt-3 flex items-center justify-between border-t pt-2.5 font-mono text-[11px] tabular-nums ${
-                    isDark ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                    isDark ? 'border-[#262626] text-[#a1a1aa]' : 'border-[#f1f1f1] text-[#6a6a6a]'
                   }`}
                 >
                   <span className="truncate" title={component.target}>
@@ -215,7 +221,7 @@ export function AdminHealthPage() {
         <section className={`overflow-hidden rounded-xl border ${surface}`}>
           <div
             className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5 ${
-              isDark ? 'border-slate-800' : 'border-slate-200'
+              isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
             }`}
           >
             <div>
@@ -246,7 +252,7 @@ export function AdminHealthPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className={isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                <thead className={isDark ? 'bg-[#1a1a1a] text-[#a1a1aa]' : 'bg-[#faf9f7] text-[#6a6a6a]'}>
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Reference</th>
                     <th className="px-4 py-2.5 font-semibold">File</th>
@@ -255,11 +261,16 @@ export function AdminHealthPage() {
                     <th className="px-4 py-2.5 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                   {pendingScans.map((doc) => (
                     <tr key={doc.id}>
                       <td className="px-4 py-3 font-mono">
-                        <Link to={`/documents/${doc.id}`} className="text-blue-600 hover:underline dark:text-blue-400">
+                        <Link
+                          to={`/documents/${doc.id}`}
+                          className={`underline underline-offset-2 ${
+                            isDark ? 'text-white hover:text-[#d4d4d8]' : 'text-[#111827] hover:text-black'
+                          }`}
+                        >
                           {doc.referenceCode}
                         </Link>
                       </td>
@@ -293,7 +304,7 @@ export function AdminHealthPage() {
         <section className={`overflow-hidden rounded-xl border ${surface}`}>
           <div
             className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5 ${
-              isDark ? 'border-slate-800' : 'border-slate-200'
+              isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
             }`}
           >
             <div>
@@ -326,7 +337,7 @@ export function AdminHealthPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className={isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                <thead className={isDark ? 'bg-[#1a1a1a] text-[#a1a1aa]' : 'bg-[#faf9f7] text-[#6a6a6a]'}>
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Reference</th>
                     <th className="px-4 py-2.5 font-semibold">File</th>
@@ -335,11 +346,16 @@ export function AdminHealthPage() {
                     <th className="px-4 py-2.5 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                   {pendingExtractions.map((doc) => (
                     <tr key={doc.id}>
                       <td className="px-4 py-3 font-mono">
-                        <Link to={`/documents/${doc.id}`} className="text-blue-600 hover:underline dark:text-blue-400">
+                        <Link
+                          to={`/documents/${doc.id}`}
+                          className={`underline underline-offset-2 ${
+                            isDark ? 'text-white hover:text-[#d4d4d8]' : 'text-[#111827] hover:text-black'
+                          }`}
+                        >
                           {doc.referenceCode}
                         </Link>
                       </td>
@@ -373,7 +389,7 @@ export function AdminHealthPage() {
         <section className={`overflow-hidden rounded-xl border ${surface}`}>
           <div
             className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5 ${
-              isDark ? 'border-slate-800' : 'border-slate-200'
+              isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
             }`}
           >
             <div>
@@ -406,7 +422,7 @@ export function AdminHealthPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className={isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                <thead className={isDark ? 'bg-[#1a1a1a] text-[#a1a1aa]' : 'bg-[#faf9f7] text-[#6a6a6a]'}>
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Channel</th>
                     <th className="px-4 py-2.5 font-semibold">Event</th>
@@ -416,7 +432,7 @@ export function AdminHealthPage() {
                     <th className="px-4 py-2.5 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                <tbody className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
                   {failedDeliveries.map((delivery) => (
                     <tr key={delivery.id}>
                       <td className="px-4 py-3 font-mono">{delivery.channel}</td>
