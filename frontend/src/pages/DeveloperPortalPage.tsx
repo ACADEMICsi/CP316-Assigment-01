@@ -387,7 +387,7 @@ export function DeveloperPortalPage() {
                             <td className="px-4 py-3">{clients.find((client) => client.id === delivery.apiClientId)?.name ?? 'System'}</td>
                             <td className="px-4 py-3">{delivery.eventType}</td>
                             <td className="px-4 py-3"><span className={`rounded border px-2 py-0.5 ${delivery.status === 'SENT' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{delivery.status}</span></td>
-                            <td className="px-4 py-3">{delivery.httpStatus ?? '—'}</td>
+                            <td className="px-4 py-3">{delivery.httpStatus ?? '-'}</td>
                             <td className="whitespace-nowrap px-4 py-3">{formatDateTime(delivery.createdAt)}</td>
                           </tr>
                         ))}</tbody>

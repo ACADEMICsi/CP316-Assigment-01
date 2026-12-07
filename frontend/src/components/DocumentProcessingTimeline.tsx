@@ -202,7 +202,7 @@ export function buildDocumentTimeline(doc: DocumentRecord): TimelineStage[] {
       state: 'Skipped',
       timestamp: null,
       result: isPdf
-        ? 'Not needed — digital text already extracted by Apache Tika.'
+        ? 'Not needed. Digital text already extracted by Apache Tika.'
         : `OCR not required for ${ext} format.`,
     };
   } else if (isImage || isPdf) {

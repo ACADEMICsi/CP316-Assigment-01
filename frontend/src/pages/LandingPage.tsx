@@ -2,214 +2,240 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Buildings,
   Check,
-  Database,
-  FileArrowUp,
   List,
-  LockKey,
-  PlugsConnected,
-  Scan,
-  ShieldCheck,
-  UserCheck,
   X,
 } from '@phosphor-icons/react';
 import { canManagePeople } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
-import { Reveal } from '../components/Reveal';
 
-interface DepartmentAccessRow {
-  code: string;
+interface DepartmentProfile {
+  id: string;
   name: string;
-  leadSummary: string;
-  permissions: Array<{
-    collection: string;
-    level: 'Manage (M)' | 'Submit (S)' | 'Read (R)';
-    scope: string;
+  headline: string;
+  summary: string;
+  collections: Array<{
+    name: string;
+    access: 'Full control' | 'Upload own files' | 'View and download';
+    detail: string;
   }>;
 }
 
-const DEPARTMENTS: DepartmentAccessRow[] = [
+const DEPARTMENTS: DepartmentProfile[] = [
   {
-    code: 'MARKETING',
+    id: 'marketing',
     name: 'Marketing',
-    leadSummary: 'Owns client contracts and tender packages before project handover.',
-    permissions: [
-      { collection: 'Client Contracts', level: 'Manage (M)', scope: 'Upload, organize, approve grants' },
-      { collection: 'Tenders', level: 'Manage (M)', scope: 'Manage tender submissions and versions' },
+    headline: 'Keep client contracts and tender packs in one clear place',
+    summary:
+      'Store signed client agreements and tender submissions once, then approve read access for finance or partner teams whenever a project moves forward.',
+    collections: [
+      {
+        name: 'Client Contracts',
+        access: 'Full control',
+        detail: 'Upload, organize, link to client records, and approve access requests',
+      },
+      {
+        name: 'Tenders',
+        access: 'Full control',
+        detail: 'Manage bid packages and review files submitted by procurement',
+      },
     ],
   },
   {
-    code: 'SALES_PROCUREMENT',
+    id: 'procurement',
     name: 'Sales and Procurement',
-    leadSummary: 'Handles supplier invoices, purchase orders, and tender bids.',
-    permissions: [
-      { collection: 'Invoices and Purchase Orders', level: 'Manage (M)', scope: 'Store invoices and attach PO links' },
-      { collection: 'Tenders', level: 'Submit (S)', scope: 'Submit bid proposals and inspect own files' },
-      { collection: 'Project and Site Documents', level: 'Read (R)', scope: 'Verify site material specifications' },
+    headline: 'Tie every supplier invoice directly to its purchase order',
+    summary:
+      'Collect supplier invoices and quotations without losing files in email threads. Link each document to its purchase order number so finance can verify it in seconds.',
+    collections: [
+      {
+        name: 'Invoices and Purchase Orders',
+        access: 'Full control',
+        detail: 'Store supplier billing and attach purchase order references',
+      },
+      {
+        name: 'Tenders',
+        access: 'Upload own files',
+        detail: 'Submit bid proposals while keeping drafts private from other bidders',
+      },
+      {
+        name: 'Project and Site Documents',
+        access: 'View and download',
+        detail: 'Check site specifications before ordering materials',
+      },
     ],
   },
   {
-    code: 'FINANCE',
+    id: 'finance',
     name: 'Finance',
-    leadSummary: 'Audits financial records, signed contracts, and supplier invoices.',
-    permissions: [
-      { collection: 'Finance Records', level: 'Manage (M)', scope: 'Full lifecycle control of ledgers' },
-      { collection: 'Client Contracts', level: 'Read (R)', scope: 'Verify deal values and payment terms' },
-      { collection: 'Invoices and Purchase Orders', level: 'Read (R)', scope: 'Reconcile supplier billing' },
+    headline: 'Verify contracts and invoices without chasing other teams',
+    summary:
+      'Search across approved contracts, supplier invoices, and internal ledgers from a single workspace, including scanned paper receipts.',
+    collections: [
+      {
+        name: 'Finance Records',
+        access: 'Full control',
+        detail: 'Maintain ledgers, audit packs, and monthly statements',
+      },
+      {
+        name: 'Client Contracts',
+        access: 'View and download',
+        detail: 'Confirm payment schedules and agreed deal terms',
+      },
+      {
+        name: 'Invoices and Purchase Orders',
+        access: 'View and download',
+        detail: 'Reconcile supplier billing against signed purchase orders',
+      },
     ],
   },
   {
-    code: 'HR',
+    id: 'hr',
     name: 'Human Resources',
-    leadSummary: 'Onboards staff accounts and governs confidential employee records.',
-    permissions: [
-      { collection: 'Employee Files', level: 'Manage (M)', scope: 'Restricted personnel files and letters' },
+    headline: 'Protect personnel records and keep staff access current',
+    summary:
+      'Keep confidential employee documents restricted strictly to HR. When someone joins, transfers departments, or leaves the company, their library access updates immediately.',
+    collections: [
+      {
+        name: 'Employee Files',
+        access: 'Full control',
+        detail: 'Private employment letters, ID copies, and confidential HR records',
+      },
     ],
   },
   {
-    code: 'CONSTRUCTION',
+    id: 'construction',
     name: 'Construction',
-    leadSummary: 'Maintains site drawings, inspections, and engineering submittals.',
-    permissions: [
-      { collection: 'Project and Site Documents', level: 'Manage (M)', scope: 'Site logs, safety plans, CAD exports' },
-      { collection: 'Tenders', level: 'Read (R)', scope: 'Review technical scope of awarded bids' },
+    headline: 'Store site drawings, safety plans, and inspection sheets cleanly',
+    summary:
+      'Upload site reports and photographed inspection sheets from the office or field. Every document is checked before storage and indexed for fast lookup.',
+    collections: [
+      {
+        name: 'Project and Site Documents',
+        access: 'Full control',
+        detail: 'Site logs, safety plans, inspection sheets, and engineering files',
+      },
+      {
+        name: 'Tenders',
+        access: 'View and download',
+        detail: 'Review technical scope on awarded project bids',
+      },
     ],
   },
   {
-    code: 'EXECUTIVES',
+    id: 'executives',
     name: 'Executives',
-    leadSummary: 'Cross-department read visibility for oversight and governance.',
-    permissions: [
-      { collection: 'Client Contracts', level: 'Read (R)', scope: 'Company contract portfolio' },
-      { collection: 'Finance Records', level: 'Read (R)', scope: 'Financial reporting and audits' },
-      { collection: 'Project and Site Documents', level: 'Read (R)', scope: 'Active site oversight' },
+    headline: 'Clear company-wide visibility without clutter',
+    summary:
+      'Review active client contracts, financial records, and site progress in read-only view, with every access and download recorded for accountability.',
+    collections: [
+      {
+        name: 'Client Contracts',
+        access: 'View and download',
+        detail: 'Oversight across active client agreements',
+      },
+      {
+        name: 'Finance Records',
+        access: 'View and download',
+        detail: 'Financial reporting and audit readiness',
+      },
+      {
+        name: 'Project and Site Documents',
+        access: 'View and download',
+        detail: 'Direct visibility into ongoing site documentation',
+      },
     ],
   },
 ];
 
-const PIPELINE_STEPS = [
+const DEVELOPER_STEPS = [
   {
-    step: '01',
-    title: 'Quarantine Intake',
-    detail: 'AccessPolicy validates department permissions, then stages uploads up to 10 MB under generated UUID storage keys.',
-    icon: FileArrowUp,
+    step: '1',
+    title: 'Apply online',
+    detail: 'Describe your software, choose the collections it needs, and add a callback address if you want status updates.',
   },
   {
-    step: '02',
-    title: 'ClamAV Inspection',
-    detail: 'Byte streams are scanned over TCP INSTREAM before promotion. Malware triggers immediate rejection and deletion.',
-    icon: ShieldCheck,
+    step: '2',
+    title: 'Collection owner review',
+    detail: 'The department responsible for each document collection reviews and approves the request before access is granted.',
   },
   {
-    step: '03',
-    title: 'Tika and OCR Extraction',
-    detail: 'Clean digital PDFs, DOCX, and TXT files run through Apache Tika, while scans and images fall back to Tesseract OCR.',
-    icon: Scan,
+    step: '3',
+    title: 'Scoped, expiring credentials',
+    detail: 'Receive a dedicated API key with clear expiry, rotation, and revocation controls inside your developer portal.',
   },
   {
-    step: '04',
-    title: 'Audit and Dispatch',
-    detail: 'Verified metadata indexes into PostgreSQL while ntfy alerts staff and every read or download records an audit event.',
-    icon: Database,
+    step: '4',
+    title: 'Act on behalf of signed-in staff',
+    detail: 'Connect accounting, HR, or project tools while respecting every employee’s own permissions and receiving signed delivery confirmations.',
   },
 ];
 
-const INFRA_COMPONENTS = [
-  { name: 'PostgreSQL 17', protocol: 'JDBC :5432', role: 'Users, permissions, metadata' },
-  { name: 'SeaweedFS 4.56', protocol: 'S3 HTTP :8333', role: 'Quarantine and clean buckets' },
-  { name: 'ClamAV 1.5.5', protocol: 'TCP INSTREAM :3310', role: 'Real-time malware engine' },
-  { name: 'Apache Tika 3.4', protocol: 'REST :9998', role: 'Digital document extraction' },
-  { name: 'Tesseract 5.5', protocol: 'REST :8884', role: 'OCR for scans and images' },
-  { name: 'ntfy v2.38', protocol: 'REST :8090', role: 'Status alert dispatch' },
-];
+function accessBadgeStyle(access: DepartmentProfile['collections'][number]['access']): string {
+  if (access === 'Full control') {
+    return 'border-[#222222] bg-[#222222] text-white';
+  }
+  if (access === 'Upload own files') {
+    return 'border-[#d4d4d4] bg-[#f4f3f0] text-[#222222]';
+  }
+  return 'border-[#dddddd] bg-white text-[#484848]';
+}
 
 export function LandingPage() {
   const { user } = useAuth();
+  const [selectedDeptId, setSelectedDeptId] = useState<string>(DEPARTMENTS[0].id);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedDeptCode, setSelectedDeptCode] = useState('SALES_PROCUREMENT');
 
-  const workspacePath = canManagePeople(user) ? '/admin/users' : '/dashboard';
-  const activeDept = DEPARTMENTS.find((d) => d.code === selectedDeptCode) ?? DEPARTMENTS[0];
+  const activeDepartment =
+    DEPARTMENTS.find((dept) => dept.id === selectedDeptId) ?? DEPARTMENTS[0];
+
+  const workspacePath =
+    user?.role === 'DEVELOPER'
+      ? '/developer-portal'
+      : canManagePeople(user)
+      ? '/admin/users'
+      : '/dashboard';
 
   return (
-    <div className="relative min-h-[100dvh] overflow-x-clip bg-white text-[#0f172a]">
-      {/* Artistic Gradient Mesh & Architectural Grid Backdrop */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[760px] overflow-hidden" aria-hidden="true">
-        <div
-          className="sdss-aurora-drift absolute -left-32 -top-24 h-[460px] w-[560px] rounded-full opacity-45 blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle at 35% 35%, rgba(59, 130, 246, 0.38), rgba(99, 102, 241, 0.16) 55%, transparent 75%)',
-          }}
-        />
-        <div
-          className="sdss-aurora-drift absolute right-[-120px] top-12 h-[500px] w-[620px] rounded-full opacity-40 blur-3xl"
-          style={{
-            animationDelay: '-5s',
-            background:
-              'radial-gradient(circle at 60% 40%, rgba(236, 72, 153, 0.28), rgba(59, 130, 246, 0.24) 55%, transparent 78%)',
-          }}
-        />
-        <svg
-          className="absolute inset-0 h-full w-full opacity-[0.38]"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <pattern id="sdss-hero-grid" width="36" height="36" patternUnits="userSpaceOnUse">
-              <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(148, 163, 184, 0.2)" strokeWidth="1" />
-            </pattern>
-            <radialGradient id="sdss-grid-fade" cx="50%" cy="35%" r="65%">
-              <stop offset="0%" stopColor="white" stopOpacity="1" />
-              <stop offset="100%" stopColor="white" stopOpacity="0" />
-            </radialGradient>
-            <mask id="sdss-grid-mask">
-              <rect width="100%" height="100%" fill="url(#sdss-grid-fade)" />
-            </mask>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#sdss-hero-grid)" mask="url(#sdss-grid-mask)" />
-        </svg>
-      </div>
-
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-30 h-16 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between px-6 lg:px-8">
+    <div className="min-h-[100dvh] overflow-x-clip bg-white text-[#222222] antialiased">
+      {/* Quiet Sticky Navigation */}
+      <header className="sticky top-0 z-30 h-[72px] border-b border-[#ebebeb] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between px-6 lg:px-8">
           <Link
             to="/"
-            className="inline-flex items-center no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563eb]"
+            className="inline-flex items-center rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#222222]"
           >
             <BrandLogo size="sm" subtitle="Document Library" />
           </Link>
 
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-8">
+          <nav aria-label="Primary" className="hidden items-center gap-8 md:flex">
             <a
-              href="#access-matrix"
-              className="text-sm font-medium text-[#475569] hover:text-[#0f172a] transition-colors"
+              href="#problems"
+              className="text-sm font-medium text-[#484848] transition-colors hover:text-[#222222]"
             >
-              Access matrix
+              Why SDSS
             </a>
             <a
-              href="#pipeline"
-              className="text-sm font-medium text-[#475569] hover:text-[#0f172a] transition-colors"
+              href="#teams"
+              className="text-sm font-medium text-[#484848] transition-colors hover:text-[#222222]"
             >
-              Verification pipeline
+              For teams
             </a>
             <a
-              href="#security"
-              className="text-sm font-medium text-[#475569] hover:text-[#0f172a] transition-colors"
+              href="#developers"
+              className="text-sm font-medium text-[#484848] transition-colors hover:text-[#222222]"
             >
-              Architecture
+              For developers
             </a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden items-center md:flex">
             <Link
               to={user ? workspacePath : '/login'}
-              className="sdss-btn-3d h-9 px-4 text-sm"
+              className="sdss-btn-3d h-10 px-5 text-sm no-underline"
             >
-              <span>{user ? 'Open workspace' : 'Log in'}</span>
-              <ArrowRight size={15} weight="bold" aria-hidden="true" />
+              {user ? 'Open workspace' : 'Log in'}
             </Link>
           </div>
 
@@ -218,41 +244,41 @@ export function LandingPage() {
             onClick={() => setMobileMenuOpen((open) => !open)}
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0f172a] md:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#dddddd] bg-white text-[#222222] md:hidden"
           >
-            {mobileMenuOpen ? <X size={18} weight="regular" /> : <List size={18} weight="regular" />}
+            {mobileMenuOpen ? <X size={20} weight="regular" /> : <List size={20} weight="regular" />}
           </button>
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-b border-slate-200 bg-white px-6 py-5 md:hidden">
-            <nav aria-label="Mobile" className="flex flex-col gap-3">
+          <div className="border-b border-[#ebebeb] bg-white px-6 py-5 md:hidden">
+            <nav className="flex flex-col gap-3">
               <a
-                href="#access-matrix"
+                href="#problems"
                 onClick={() => setMobileMenuOpen(false)}
-                className="py-2 text-sm font-medium text-[#0f172a]"
+                className="py-2 text-base font-medium text-[#222222]"
               >
-                Access matrix
+                Why SDSS
               </a>
               <a
-                href="#pipeline"
+                href="#teams"
                 onClick={() => setMobileMenuOpen(false)}
-                className="py-2 text-sm font-medium text-[#0f172a]"
+                className="py-2 text-base font-medium text-[#222222]"
               >
-                Verification pipeline
+                For teams
               </a>
               <a
-                href="#security"
+                href="#developers"
                 onClick={() => setMobileMenuOpen(false)}
-                className="py-2 text-sm font-medium text-[#0f172a]"
+                className="py-2 text-base font-medium text-[#222222]"
               >
-                Architecture
+                For developers
               </a>
-              <div className="pt-3 border-t border-slate-200">
+              <div className="border-t border-[#ebebeb] pt-4">
                 <Link
                   to={user ? workspacePath : '/login'}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="sdss-btn-3d h-11 w-full text-sm"
+                  className="sdss-btn-3d h-12 w-full text-sm no-underline"
                 >
                   {user ? 'Open workspace' : 'Log in'}
                 </Link>
@@ -262,90 +288,138 @@ export function LandingPage() {
         )}
       </header>
 
-      <main className="relative z-10">
-        {/* Asymmetric Launch Hero */}
-        <section className="mx-auto max-w-[1280px] px-6 pt-10 pb-16 lg:px-8 lg:pt-16 lg:pb-22">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-5">
-              <div className="sdss-launch" style={{ animationDelay: '40ms' }}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-blue-200/80 bg-white/90 px-3.5 py-1 text-xs font-semibold text-[#1d4ed8] shadow-xs">
-                  <LockKey size={14} weight="bold" aria-hidden="true" />
-                  Central Construction Document Library
-                </span>
-              </div>
-
-              <h1
-                className="sdss-launch mt-5 text-[36px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0f172a] sm:text-[44px] lg:text-[50px]"
-                style={{ animationDelay: '120ms' }}
-              >
-                One secure vault for{' '}
-                <span className="bg-gradient-to-r from-[#2563eb] via-[#4f46e5] to-[#ec4899] bg-clip-text text-transparent">
-                  every department file
-                </span>
+      <main>
+        {/* Hero: Sunlit Split Composition */}
+        <section className="mx-auto flex max-w-[1200px] items-center px-6 py-12 lg:min-h-[min(calc(100dvh-72px),720px)] lg:px-8 lg:py-14">
+          <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+            <div className="sdss-launch lg:col-span-5">
+              <h1 className="text-[36px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#222222] sm:text-[44px] lg:text-[50px]">
+                Keep every company document secure, organized, and easy to find
               </h1>
 
-              <p
-                className="sdss-launch mt-5 max-w-[46ch] text-base leading-relaxed text-[#334155]"
-                style={{ animationDelay: '200ms' }}
-              >
-                Store contracts, supplier invoices, tenders, and site records once. Every file is
-                scanned by ClamAV in quarantine before anyone can view or download it.
+              <p className="mt-6 max-w-[46ch] text-base leading-relaxed text-[#595959] sm:text-[17px]">
+                Submit contracts, supplier invoices, tenders, employee files, and site records into
+                one protected library. Every file is screened for malware before storage, organized
+                by department, and made easy to find for both your team and connected software.
               </p>
 
-              <div
-                className="sdss-launch mt-8 flex flex-wrap items-center gap-3.5"
-                style={{ animationDelay: '280ms' }}
-              >
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Link
                   to={user ? workspacePath : '/login'}
-                  className="sdss-btn-3d h-11 px-5 text-sm"
+                  className="sdss-btn-3d h-12 px-6 text-sm no-underline"
                 >
-                  <span>{user ? 'Open workspace' : 'Log in'}</span>
-                  <ArrowRight size={16} weight="bold" aria-hidden="true" />
+                  <span>{user ? 'Open workspace' : 'Log in to library'}</span>
+                  <ArrowRight size={16} weight="regular" aria-hidden="true" />
                 </Link>
                 <a
-                  href="#pipeline"
-                  className="sdss-btn-3d-secondary h-11 px-5 text-sm"
+                  href="#teams"
+                  className="sdss-btn-3d-secondary h-12 px-6 text-sm no-underline"
                 >
-                  How it works
+                  See who it serves
                 </a>
               </div>
+
+              <p className="mt-8 border-t border-[#ebebeb] pt-5 text-sm text-[#6a6a6a]">
+                Built for multi-department companies and the internal tools they connect every day.
+              </p>
             </div>
 
             <div className="lg:col-span-7">
-              <div className="sdss-launch sdss-media-frame" style={{ animationDelay: '220ms' }}>
-                <div className="overflow-hidden rounded-[14px] border border-slate-900/10 bg-[#0b1220]">
-                  <div className="flex items-center justify-between border-b border-slate-800 bg-[#0f172a] px-4 py-2.5 text-[11px] text-slate-400">
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-                    </div>
-                    <span className="font-mono text-slate-300">sdss-vault / quarantine-verified</span>
-                    <span className="font-mono text-emerald-400">ClamAV Active</span>
+              <div className="group overflow-hidden rounded-[24px] border border-[#ebebeb] bg-[#faf9f7]">
+                <img
+                  src="/images/hero-workspace.jpg"
+                  alt="Sunlit architectural desk with neatly stacked white archival folders marked with a crimson tab beside a closed laptop"
+                  className="aspect-[16/10] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Problems Solved: Alternating Editorial Photo & Story Pairs */}
+        <section id="problems" className="border-t border-[#ebebeb] bg-[#faf9f7] py-20 lg:py-28">
+          <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <h2 className="text-[28px] font-semibold leading-[1.16] tracking-[-0.025em] text-[#222222] sm:text-[36px]">
+                Built to end scattered files and risky attachments
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-[#595959]">
+                Growing companies lose hours hunting for the latest contract, worrying about
+                unverified email attachments, or wondering who still has access to sensitive files.
+              </p>
+            </div>
+
+            <div className="mt-16 space-y-20 lg:space-y-24">
+              {/* Story Row 1 */}
+              <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+                <div className="lg:col-span-6">
+                  <div className="group overflow-hidden rounded-[24px] border border-[#ebebeb] bg-white">
+                    <img
+                      src="/images/feature-scan.jpg"
+                      alt="Top-down view of neatly organized archival paper folders and linen binders on a clean desk"
+                      className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                    />
                   </div>
-                  <img
-                    src="/images/hero-workspace.jpg"
-                    alt="Modern sunlit workspace with neatly stacked archival document folders beside a laptop"
-                    className="aspect-[16/10] w-full object-cover"
-                  />
-                  <div className="grid grid-cols-2 divide-x divide-y divide-[#243247] border-t border-[#243247] bg-[#0b1220] text-xs text-slate-300 sm:grid-cols-4 sm:divide-y-0">
-                    <div className="px-4 py-3">
-                      <p className="text-[11px] text-slate-400">Max Payload</p>
-                      <p className="mt-0.5 font-semibold text-white tabular-nums">10 MB</p>
-                    </div>
-                    <div className="px-4 py-3">
-                      <p className="text-[11px] text-slate-400">Quarantine Engine</p>
-                      <p className="mt-0.5 font-semibold text-white">ClamAV TCP</p>
-                    </div>
-                    <div className="px-4 py-3">
-                      <p className="text-[11px] text-slate-400">Access Policy</p>
-                      <p className="mt-0.5 font-semibold text-white">Deny by default</p>
-                    </div>
-                    <div className="px-4 py-3">
-                      <p className="text-[11px] text-slate-400">Blocked Access</p>
-                      <p className="mt-0.5 font-mono font-semibold text-[#60a5fa]">HTTP 404</p>
-                    </div>
+                </div>
+
+                <div className="space-y-8 lg:col-span-6">
+                  <div>
+                    <h3 className="text-xl font-semibold tracking-[-0.015em] text-[#222222]">
+                      Store each record once, link it everywhere
+                    </h3>
+                    <p className="mt-2.5 text-[15px] leading-relaxed text-[#595959]">
+                      Stop saving five copies of the same invoice across chat threads and shared
+                      drives. Keep one verified record in the library and attach it to purchase
+                      orders, client accounts, or project numbers across your business.
+                    </p>
+                  </div>
+
+                  <div className="border-t border-[#e5e5e5] pt-8">
+                    <h3 className="text-xl font-semibold tracking-[-0.015em] text-[#222222]">
+                      Block unsafe files before anyone opens them
+                    </h3>
+                    <p className="mt-2.5 text-[15px] leading-relaxed text-[#595959]">
+                      Every upload is held aside and checked automatically the moment it arrives.
+                      Clean documents move straight into your library, while harmful files are
+                      removed before staff can download them.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Story Row 2 */}
+              <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+                <div className="order-2 space-y-8 lg:order-1 lg:col-span-6">
+                  <div>
+                    <h3 className="text-xl font-semibold tracking-[-0.015em] text-[#222222]">
+                      Search inside scanned receipts and paperwork
+                    </h3>
+                    <p className="mt-2.5 text-[15px] leading-relaxed text-[#595959]">
+                      Even photographed site sheets and scanned paper invoices become searchable in
+                      seconds. Look up a supplier name, contract clause, or reference number
+                      without opening file after file.
+                    </p>
+                  </div>
+
+                  <div className="border-t border-[#e5e5e5] pt-8">
+                    <h3 className="text-xl font-semibold tracking-[-0.015em] text-[#222222]">
+                      Access that follows your team automatically
+                    </h3>
+                    <p className="mt-2.5 text-[15px] leading-relaxed text-[#595959]">
+                      Permissions match each person’s department and role. When someone joins,
+                      transfers to a new unit, or leaves the company, access adjusts right away and
+                      every action stays recorded in the audit trail.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="order-1 lg:order-2 lg:col-span-6">
+                  <div className="group overflow-hidden rounded-[24px] border border-[#ebebeb] bg-white">
+                    <img
+                      src="/images/feature-ocr-search.jpg"
+                      alt="Minimalist document tray holding structured forms next to a sleek tablet showing a search bar"
+                      className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                    />
                   </div>
                 </div>
               </div>
@@ -353,316 +427,221 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 6 Reused Components Strip */}
-        <section className="border-y border-slate-200/80 bg-[#f8fafc]/90">
-          <div className="mx-auto max-w-[1280px] px-6 py-8 lg:px-8">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              {INFRA_COMPONENTS.map((item, idx) => (
-                <Reveal key={item.name} delayMs={idx * 50}>
-                  <div className="h-full rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition-transform duration-200 hover:-translate-y-0.5">
-                    <p className="text-xs font-bold text-[#0f172a]">{item.name}</p>
-                    <p className="mt-1 font-mono text-[11px] font-medium text-[#2563eb]">{item.protocol}</p>
-                    <p className="mt-1.5 text-[11px] leading-4 text-[#64748b]">{item.role}</p>
-                  </div>
-                </Reveal>
-              ))}
+        {/* Intended Users: Company Departments Interactive Matrix */}
+        <section id="teams" className="border-t border-[#ebebeb] bg-white py-20 lg:py-28">
+          <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <h2 className="text-[28px] font-semibold leading-[1.16] tracking-[-0.025em] text-[#222222] sm:text-[36px]">
+                Designed around how every department works
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-[#595959]">
+                Every team sees only the document collections they need for their daily work, with
+                clear boundaries between confidential HR files, contracts, invoices, and site logs.
+              </p>
             </div>
-          </div>
-        </section>
 
-        {/* Interactive Dark-Mode Department & Collection Access Matrix (beehiiv-inspired high contrast dark section) */}
-        <section id="access-matrix" className="relative overflow-hidden bg-[#090d16] py-20 text-white">
-          <div
-            className="pointer-events-none absolute -right-24 top-0 h-[420px] w-[520px] rounded-full opacity-30 blur-3xl"
-            aria-hidden="true"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.45), rgba(236, 72, 153, 0.25) 55%, transparent 80%)',
-            }}
-          />
-
-          <div className="relative mx-auto max-w-[1280px] px-6 lg:px-8">
-            <Reveal>
-              <div className="max-w-2xl">
-                <h2 className="text-[30px] font-extrabold leading-tight tracking-[-0.025em] text-white sm:text-[34px]">
-                  Department permissions,{' '}
-                  <span className="bg-gradient-to-r from-[#60a5fa] to-[#f472b6] bg-clip-text text-transparent">
-                    enforced by default
-                  </span>
-                </h2>
-                <p className="mt-3 text-base leading-relaxed text-slate-300">
-                  Accounts are issued strictly by HR or IT. Select any department to inspect its
-                  live collection rights.
-                </p>
-              </div>
-            </Reveal>
-
-            <Reveal delayMs={100}>
-              <div className="mt-9 grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:col-span-4 lg:grid-cols-1">
-                  {DEPARTMENTS.map((dept) => {
-                    const active = dept.code === activeDept.code;
-                    return (
-                      <button
-                        key={dept.code}
-                        type="button"
-                        onClick={() => setSelectedDeptCode(dept.code)}
-                        className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#3b82f6] bg-gradient-to-r from-[#2563eb]/25 to-[#1d4ed8]/10 text-white shadow-[0_0_0_1px_rgba(59,130,246,0.4)]'
-                            : 'border-[#26344b] bg-[#0f172a] text-slate-300 hover:border-slate-500 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Buildings size={16} weight="regular" aria-hidden="true" />
-                          <span>{dept.name}</span>
-                        </span>
-                        {active && <Check size={15} weight="bold" className="text-[#60a5fa]" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="rounded-2xl border border-[#26344b] bg-[#0f172a] p-6 shadow-2xl lg:col-span-8">
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#26344b] pb-4">
-                    <div>
-                      <h3 className="text-lg font-bold text-white">{activeDept.name}</h3>
-                      <p className="mt-1 text-sm text-slate-300">{activeDept.leadSummary}</p>
-                    </div>
-                    <span className="rounded-md border border-[#334155] bg-[#182235] px-2.5 py-1 font-mono text-xs font-medium text-[#93c5fd]">
-                      {activeDept.code}
-                    </span>
-                  </div>
-
-                  <div className="mt-5 space-y-3">
-                    {activeDept.permissions.map((perm) => (
-                      <div
-                        key={perm.collection}
-                        className="flex flex-col justify-between gap-2 rounded-xl border border-[#26344b] bg-[#090d16]/80 px-4 py-3.5 sm:flex-row sm:items-center"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-white">{perm.collection}</p>
-                          <p className="mt-0.5 text-xs text-slate-400">{perm.scope}</p>
-                        </div>
-                        <span
-                          className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold ${
-                            perm.level.startsWith('Manage')
-                              ? 'border-blue-500/40 bg-blue-500/15 text-[#60a5fa]'
-                              : perm.level.startsWith('Submit')
-                              ? 'border-amber-500/40 bg-amber-500/15 text-[#fbbf24]'
-                              : 'border-emerald-500/40 bg-emerald-500/15 text-[#4ade80]'
-                          }`}
-                        >
-                          {perm.level}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-5 flex flex-wrap items-center gap-6 border-t border-[#26344b] pt-4 text-xs text-slate-400">
-                    <span className="inline-flex items-center gap-1.5">
-                      <UserCheck size={14} className="text-[#60a5fa]" aria-hidden="true" />
-                      Admins manage the platform without automatic read access
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <PlugsConnected size={14} className="text-[#60a5fa]" aria-hidden="true" />
-                      External systems honor X-On-Behalf-Of narrowing
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        {/* Sequential Verification Pipeline */}
-        <section id="pipeline" className="border-b border-slate-200/80 bg-[#f8fafc] py-20">
-          <div className="mx-auto max-w-[1280px] px-6 lg:px-8">
-            <Reveal>
-              <div className="max-w-2xl">
-                <h2 className="text-[30px] font-extrabold leading-tight tracking-[-0.025em] text-[#0f172a]">
-                  Four progressive stages from{' '}
-                  <span className="text-[#2563eb]">upload to verified vault</span>
-                </h2>
-                <p className="mt-3 text-base leading-relaxed text-[#334155]">
-                  Every reused component sits behind a Java port interface so outages fail safely
-                  without accepting unscanned documents.
-                </p>
-              </div>
-            </Reveal>
-
-            <ol className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {PIPELINE_STEPS.map((item, idx) => {
-                const Icon = item.icon;
+            {/* Department Selector Strip */}
+            <div
+              role="tablist"
+              aria-label="Company departments"
+              className="mt-10 flex flex-wrap gap-2"
+            >
+              {DEPARTMENTS.map((dept) => {
+                const isSelected = dept.id === activeDepartment.id;
                 return (
-                  <Reveal key={item.step} delayMs={idx * 85}>
-                    <li className="h-full rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex h-7 items-center rounded-md bg-blue-50 px-2 font-mono text-xs font-bold text-[#2563eb] tabular-nums">
-                          {item.step}
-                        </span>
-                        <Icon size={19} weight="regular" className="text-[#64748b]" aria-hidden="true" />
-                      </div>
-                      <h3 className="mt-4 text-base font-bold text-[#0f172a]">{item.title}</h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[#334155]">{item.detail}</p>
-                    </li>
-                  </Reveal>
+                  <button
+                    key={dept.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedDeptId(dept.id)}
+                    className={`h-11 rounded-full border px-5 text-sm font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-[#222222] bg-[#222222] text-white'
+                        : 'border-[#dddddd] bg-white text-[#484848] hover:border-[#222222] hover:text-[#222222]'
+                    }`}
+                  >
+                    {dept.name}
+                  </button>
                 );
               })}
-            </ol>
-          </div>
-        </section>
-
-        {/* CleanShot-Framed Feature Showcases */}
-        <section id="security" className="relative py-20">
-          <div
-            className="pointer-events-none absolute left-1/2 top-24 -z-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full opacity-30 blur-3xl"
-            aria-hidden="true"
-            style={{
-              background:
-                'radial-gradient(ellipse at center, rgba(59, 130, 246, 0.28), rgba(236, 72, 153, 0.16) 55%, transparent 78%)',
-            }}
-          />
-
-          <div className="relative mx-auto max-w-[1280px] space-y-20 px-6 lg:px-8">
-            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              <div className="lg:col-span-6">
-                <Reveal scale>
-                  <div className="sdss-media-frame">
-                    <div className="overflow-hidden rounded-[14px] border border-slate-900/10 bg-white">
-                      <img
-                        src="/images/feature-scan.jpg"
-                        alt="Neatly arranged archival dossiers and steel inspection clip on a daylight desk"
-                        className="aspect-[4/3] w-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </Reveal>
-              </div>
-              <div className="lg:col-span-6">
-                <Reveal delayMs={100}>
-                  <h2 className="text-[28px] font-extrabold leading-snug tracking-[-0.025em] text-[#0f172a]">
-                    Quarantine isolation and ClamAV byte-stream scanning
-                  </h2>
-                  <p className="mt-4 text-base leading-relaxed text-[#334155]">
-                    Files never enter permanent storage on upload. Each submission is staged under a
-                    generated UUID key in quarantine while ClamAV inspects the stream.
-                  </p>
-                  <p className="mt-3 text-base leading-relaxed text-[#334155]">
-                    If malware is detected, the file is purged and marked REJECTED. If ClamAV is
-                    unavailable, the file remains locked in quarantine as PENDING_SCAN with
-                    downloads blocked.
-                  </p>
-                </Reveal>
-              </div>
             </div>
 
-            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              <div className="order-2 lg:order-1 lg:col-span-6">
-                <Reveal delayMs={100}>
-                  <h2 className="text-[28px] font-extrabold leading-snug tracking-[-0.025em] text-[#0f172a]">
-                    Digital extraction, OCR fallback, and reference links
-                  </h2>
-                  <p className="mt-4 text-base leading-relaxed text-[#334155]">
-                    Apache Tika extracts embedded text from PDF, DOCX, and TXT files, while
-                    Tesseract OCR reads scanned supplier invoices and PNG or JPG images.
-                  </p>
-                  <p className="mt-3 text-base leading-relaxed text-[#334155]">
-                    Internal systems attach existing documents to deals or purchase orders by
-                    reference without duplicating files, and unauthorized IDs always return 404.
-                  </p>
-                </Reveal>
-              </div>
-              <div className="order-1 lg:order-2 lg:col-span-6">
-                <Reveal scale>
-                  <div className="sdss-media-frame">
-                    <div className="overflow-hidden rounded-[14px] border border-slate-900/10 bg-white">
-                      <img
-                        src="/images/feature-ocr-search.jpg"
-                        alt="Printed business forms in a paper tray beside a digital search tablet"
-                        className="aspect-[4/3] w-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </Reveal>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Bottom CTA Band */}
-        <section className="mx-auto max-w-[1280px] px-6 pb-20 lg:px-8">
-          <Reveal>
-            <div className="relative overflow-hidden rounded-2xl border border-[#26344b] bg-[#090d16] px-6 py-10 text-white shadow-2xl sm:px-10 lg:flex lg:items-center lg:justify-between lg:gap-8">
-              <div
-                className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full opacity-35 blur-3xl"
-                aria-hidden="true"
-                style={{
-                  background: 'radial-gradient(circle, rgba(59,130,246,0.55), rgba(236,72,153,0.3) 60%, transparent)',
-                }}
-              />
-              <div className="relative max-w-xl">
-                <h2 className="text-2xl font-extrabold tracking-tight">
-                  Company accounts are issued by HR or IT
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                  New staff receive a single-use setup link bound to their department and position.
-                  Already active? Sign in to open your document workspace.
+            {/* Active Department Detail Panel */}
+            <div className="mt-8 grid grid-cols-1 gap-8 rounded-[24px] border border-[#ebebeb] bg-[#faf9f7] p-6 sm:p-8 lg:grid-cols-12 lg:p-10">
+              <div className="lg:col-span-5">
+                <p className="text-sm font-medium text-[#6a6a6a]">{activeDepartment.name}</p>
+                <h3 className="mt-2 text-2xl font-semibold leading-snug tracking-[-0.02em] text-[#222222]">
+                  {activeDepartment.headline}
+                </h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#595959]">
+                  {activeDepartment.summary}
                 </p>
               </div>
-              <div className="relative mt-6 lg:mt-0 lg:shrink-0">
-                <Link
-                  to={user ? workspacePath : '/login'}
-                  className="sdss-btn-3d h-11 px-5 text-sm"
-                >
-                  <span>{user ? 'Open workspace' : 'Log in'}</span>
-                  <ArrowRight size={16} weight="bold" aria-hidden="true" />
-                </Link>
+
+              <div className="space-y-3 lg:col-span-7">
+                {activeDepartment.collections.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#ebebeb] bg-white p-5 sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <p className="text-[15px] font-semibold text-[#222222]">{item.name}</p>
+                      <p className="mt-1 text-sm text-[#595959]">{item.detail}</p>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center self-start rounded-full border px-3 py-1 text-xs font-medium sm:self-center ${accessBadgeStyle(
+                        item.access
+                      )}`}
+                    >
+                      {item.access}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
-          </Reveal>
+          </div>
+        </section>
+
+        {/* Intended Users: External Developers & Partner Software */}
+        <section id="developers" className="border-t border-[#ebebeb] bg-[#faf9f7] py-20 lg:py-28">
+          <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
+            <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
+              <div className="lg:col-span-5">
+                <h2 className="text-[28px] font-semibold leading-[1.16] tracking-[-0.025em] text-[#222222] sm:text-[36px]">
+                  Connect your accounting, HR, or project software
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[#595959]">
+                  External developers and internal software teams can integrate directly with the
+                  company library without bypassing approvals or employee permissions.
+                </p>
+
+                <ul className="mt-6 space-y-3 text-sm text-[#484848]">
+                  <li className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[#222222]" aria-hidden="true" />
+                    <span>Upload documents, retrieve searchable text, and link files to business records</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[#222222]" aria-hidden="true" />
+                    <span>Dedicated sandbox space to test integrations before touching live collections</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[#222222]" aria-hidden="true" />
+                    <span>Signed status updates sent only to the system that submitted the document</span>
+                  </li>
+                </ul>
+
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Link
+                    to="/developers"
+                    className="sdss-btn-3d-ink h-12 px-6 text-sm no-underline"
+                  >
+                    <span>Apply for developer access</span>
+                    <ArrowRight size={16} weight="regular" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/login"
+                    className="sdss-btn-3d-secondary h-12 px-5 text-sm no-underline"
+                  >
+                    Developer sign in
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7">
+                <div className="rounded-[24px] border border-[#ebebeb] bg-white p-6 sm:p-8">
+                  <ol className="divide-y divide-[#ebebeb]">
+                    {DEVELOPER_STEPS.map((item) => (
+                      <li
+                        key={item.step}
+                        className="flex items-start gap-4 py-5 first:pt-0 last:pb-0"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#dddddd] bg-[#faf9f7] text-xs font-semibold text-[#222222] tabular-nums">
+                          {item.step}
+                        </span>
+                        <div>
+                          <h3 className="text-[15px] font-semibold text-[#222222]">{item.title}</h3>
+                          <p className="mt-1 text-sm leading-relaxed text-[#595959]">{item.detail}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Quiet Closing Band */}
+        <section className="border-t border-[#ebebeb] bg-white py-20">
+          <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-6 px-6 sm:flex-row sm:items-center lg:px-8">
+            <div>
+              <h2 className="text-[26px] font-semibold tracking-[-0.025em] text-[#222222] sm:text-[32px]">
+                Ready to open your company library?
+              </h2>
+              <p className="mt-2 text-base text-[#595959]">
+                Sign in with your company-issued account, or request integration access for your
+                software.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to={user ? workspacePath : '/login'}
+                className="sdss-btn-3d h-12 px-6 text-sm no-underline"
+              >
+                {user ? 'Open workspace' : 'Log in'}
+              </Link>
+              <Link
+                to="/developers"
+                className="sdss-btn-3d-secondary h-12 px-5 text-sm no-underline"
+              >
+                Apply as a developer
+              </Link>
+            </div>
+          </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto max-w-[1280px] px-6 py-12 lg:px-8">
+      {/* Quiet Editorial Footer (Zero Tech Stack Jargon) */}
+      <footer className="border-t border-[#ebebeb] bg-[#faf9f7]">
+        <div className="mx-auto max-w-[1200px] px-6 py-12 lg:px-8">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
             <div>
-              <h3 className="text-sm font-bold text-[#0f172a]">Platform</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#64748b]">
+              <h3 className="text-sm font-semibold text-[#222222]">Library</h3>
+              <ul className="mt-3 space-y-2.5 text-sm text-[#595959]">
                 <li>
-                  <a href="#access-matrix" className="hover:text-[#0f172a] transition-colors">
-                    Access matrix
+                  <a href="#problems" className="transition-colors hover:text-[#222222]">
+                    Why SDSS
                   </a>
                 </li>
                 <li>
-                  <a href="#pipeline" className="hover:text-[#0f172a] transition-colors">
-                    Verification pipeline
+                  <a href="#teams" className="transition-colors hover:text-[#222222]">
+                    Department access
                   </a>
                 </li>
                 <li>
-                  <a href="#security" className="hover:text-[#0f172a] transition-colors">
-                    Quarantine and OCR
+                  <a href="#developers" className="transition-colors hover:text-[#222222]">
+                    Connected software
                   </a>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h3 className="text-sm font-bold text-[#0f172a]">Account access</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#64748b]">
+              <h3 className="text-sm font-semibold text-[#222222]">Employees</h3>
+              <ul className="mt-3 space-y-2.5 text-sm text-[#595959]">
                 <li>
-                  <Link to="/login" className="hover:text-[#0f172a] transition-colors">
-                    Log in
+                  <Link to="/login" className="transition-colors hover:text-[#222222]">
+                    Sign in
                   </Link>
                 </li>
                 <li>
-                  <Link to="/forgot-password" className="hover:text-[#0f172a] transition-colors">
+                  <Link to="/forgot-password" className="transition-colors hover:text-[#222222]">
                     Reset password
                   </Link>
                 </li>
                 <li>
-                  <Link to="/set-password" className="hover:text-[#0f172a] transition-colors">
+                  <Link to="/set-password" className="transition-colors hover:text-[#222222]">
                     Complete account setup
                   </Link>
                 </li>
@@ -670,18 +649,25 @@ export function LandingPage() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold text-[#0f172a]">Integrated components</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#64748b]">
-                <li>PostgreSQL 17 and SeaweedFS 4.56</li>
-                <li>ClamAV TCP malware scanner</li>
-                <li>Apache Tika, Tesseract OCR, and ntfy</li>
+              <h3 className="text-sm font-semibold text-[#222222]">Developers</h3>
+              <ul className="mt-3 space-y-2.5 text-sm text-[#595959]">
+                <li>
+                  <Link to="/developers" className="transition-colors hover:text-[#222222]">
+                    Request integration access
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login" className="transition-colors hover:text-[#222222]">
+                    Developer portal sign in
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-[#64748b]">
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-6 text-xs text-[#6a6a6a]">
             <BrandLogo size="sm" subtitle="Secure Document Submission System" />
-            <span>Controlled document intake, verification, and auditability.</span>
+            <span>Central document library for teams and connected business software.</span>
           </div>
         </div>
       </footer>

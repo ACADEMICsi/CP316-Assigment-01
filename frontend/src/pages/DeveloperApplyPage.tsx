@@ -208,7 +208,7 @@ export function DeveloperApplyPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Company or team name (optional — leave blank for Individual Developer)
+                  Company or team name (optional, leave blank for Individual Developer)
                 </label>
                 <input
                   value={organizationName}

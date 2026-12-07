@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
-export type UiTheme = 'dark' | 'light';
+export type UiTheme = 'light';
 
 interface ThemeContextValue {
   theme: UiTheme;
-  isDark: boolean;
+  isDark: false;
   setTheme: (theme: UiTheme) => void;
   toggleTheme: () => void;
 }
@@ -14,53 +14,28 @@ const STORAGE_KEY = 'sdss.ui.theme';
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function readInitialTheme(): UiTheme {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') {
-      return saved;
-    }
-  } catch {
-    // Ignore storage access errors in restricted contexts.
-  }
-  return 'dark';
-}
-
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<UiTheme>(readInitialTheme);
-
-  const setTheme = useCallback((next: UiTheme) => {
-    setThemeState(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Ignore storage persistence errors.
-    }
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: UiTheme = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // Ignore storage persistence errors.
-      }
-      return next;
-    });
+  const noop = useCallback(() => {
+    // SDSS uses a single light theme across all surfaces.
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.sdssTheme = theme;
-  }, [theme]);
+    document.documentElement.dataset.sdssTheme = 'light';
+    document.documentElement.classList.remove('dark');
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+  }, []);
 
   return (
     <ThemeContext.Provider
       value={{
-        theme,
-        isDark: theme === 'dark',
-        setTheme,
-        toggleTheme,
+        theme: 'light',
+        isDark: false,
+        setTheme: noop,
+        toggleTheme: noop,
       }}
     >
       {children}
