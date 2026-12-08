@@ -2,6 +2,8 @@ package com.sdss.access;
 
 import com.sdss.common.security.AccessCaller;
 import com.sdss.document.Document;
+import com.sdss.document.DocumentShare;
+import com.sdss.document.DocumentShareRepository;
 import com.sdss.user.User;
 import com.sdss.user.UserRepository;
 import com.sdss.user.UserStatus;
@@ -32,19 +34,22 @@ public class AccessPolicy {
     private final GroupMemberRepository groupMemberRepository;
     private final DocumentCollectionRepository collectionRepository;
     private final UserRepository userRepository;
+    private final DocumentShareRepository documentShareRepository;
 
     public AccessPolicy(
             AccessGrantRepository grantRepository,
             AccessGroupRepository groupRepository,
             GroupMemberRepository groupMemberRepository,
             DocumentCollectionRepository collectionRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            DocumentShareRepository documentShareRepository
     ) {
         this.grantRepository = grantRepository;
         this.groupRepository = groupRepository;
         this.groupMemberRepository = groupMemberRepository;
         this.collectionRepository = collectionRepository;
         this.userRepository = userRepository;
+        this.documentShareRepository = documentShareRepository;
     }
 
     /**
@@ -187,11 +192,17 @@ public class AccessPolicy {
         UUID subjectUserId = null;
 
         if (caller.isUser()) {
+            Set<UUID> sharedDocumentIds = new HashSet<>();
             Optional<User> userOpt = userRepository.findById(caller.userId());
             if (userOpt.isPresent() && userOpt.get().getStatus() == UserStatus.ACTIVE) {
                 subjectUserId = caller.userId();
                 for (DocumentCollection col : collectionRepository.findBySubjectCanViewTrue()) {
                     subjectViewableCollectionIds.add(col.getId());
+                }
+                for (DocumentShare share : documentShareRepository.findBySharedWithUserId(caller.userId())) {
+                    if (share.isActiveAt(now)) {
+                        sharedDocumentIds.add(share.getDocumentId());
+                    }
                 }
             }
             return new DocumentReadScope(
@@ -200,7 +211,8 @@ public class AccessPolicy {
                     caller.userId(),
                     null,
                     subjectViewableCollectionIds,
-                    subjectUserId
+                    subjectUserId,
+                    sharedDocumentIds
             );
         }
 
@@ -212,7 +224,8 @@ public class AccessPolicy {
                         null,
                         caller.apiClientId(),
                         Collections.emptySet(),
-                        null
+                        null,
+                        Collections.emptySet()
                 );
             }
             // API client with X-On-Behalf-Of
@@ -233,7 +246,8 @@ public class AccessPolicy {
                     caller.onBehalfOfUserId(),
                     caller.apiClientId(),
                     subjectViewableCollectionIds,
-                    subjectViewableCollectionIds.isEmpty() ? null : caller.onBehalfOfUserId()
+                    subjectViewableCollectionIds.isEmpty() ? null : caller.onBehalfOfUserId(),
+                    Collections.emptySet()
             );
         }
 
@@ -305,11 +319,16 @@ public class AccessPolicy {
             return true;
         }
         if (userId.equals(doc.getSubjectUserId())) {
-            return collectionRepository.findById(doc.getCollectionId())
+            boolean subjectAllowed = collectionRepository.findById(doc.getCollectionId())
                     .map(DocumentCollection::isSubjectCanView)
                     .orElse(false);
+            if (subjectAllowed) {
+                return true;
+            }
         }
-        return false;
+        return documentShareRepository.findByDocumentIdAndSharedWithUserId(doc.getId(), userId)
+                .map(share -> share.isActiveAt(now))
+                .orElse(false);
     }
 
     private boolean canApiClientReadDocument(UUID apiClientId, Document doc, Instant now) {
@@ -398,7 +417,8 @@ public class AccessPolicy {
             UUID ownUserId,
             UUID ownApiClientId,
             Set<UUID> subjectViewableCollectionIds,
-            UUID subjectUserId
+            UUID subjectUserId,
+            Set<UUID> sharedDocumentIds
     ) {
         public static DocumentReadScope empty() {
             return new DocumentReadScope(
@@ -407,13 +427,15 @@ public class AccessPolicy {
                     null,
                     null,
                     Collections.emptySet(),
-                    null
+                    null,
+                    Collections.emptySet()
             );
         }
 
         public boolean isEmpty() {
             return readableCollectionIds.isEmpty()
                     && submitOwnCollectionIds.isEmpty()
+                    && sharedDocumentIds.isEmpty()
                     && (subjectViewableCollectionIds.isEmpty() || subjectUserId == null);
         }
     }

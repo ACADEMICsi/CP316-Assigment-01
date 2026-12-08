@@ -413,3 +413,58 @@ export function deleteDeveloperAccount(developerId: string): Promise<void> {
     method: 'DELETE',
   });
 }
+
+// --- Cross-Department Collection Access Requests (Department Heads) ---
+
+export type AccessRequestStatus = 'PENDING' | 'APPROVED' | 'DENIED';
+export type AccessRequestScope = 'SELF' | 'DEPARTMENT';
+
+export interface AccessRequestSummary {
+  id: string;
+  requesterUserId: string;
+  requesterName: string;
+  requesterEmail: string;
+  requesterDepartmentName: string | null;
+  collectionId: string;
+  collectionCode: string;
+  collectionName: string;
+  ownerDepartmentName: string | null;
+  permission: AccessPermission;
+  targetScope: AccessRequestScope;
+  reason: string;
+  expiresAt: string | null;
+  status: AccessRequestStatus;
+  decidedByName: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  direction: 'INCOMING' | 'OUTGOING' | 'BOTH';
+  callerCanDecide: boolean;
+}
+
+export function listAccessRequests(): Promise<AccessRequestSummary[]> {
+  return apiRequest<AccessRequestSummary[]>('/api/v1/access-requests');
+}
+
+export function createAccessRequest(payload: {
+  collectionId: string;
+  permission: 'READ' | 'SUBMIT';
+  targetScope: AccessRequestScope;
+  reason: string;
+  expiresAt?: string | null;
+}): Promise<AccessRequestSummary> {
+  return apiRequest<AccessRequestSummary>('/api/v1/access-requests', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function decideAccessRequest(
+  requestId: string,
+  payload: { decision: 'APPROVED' | 'DENIED'; decisionNote?: string }
+): Promise<AccessRequestSummary> {
+  return apiRequest<AccessRequestSummary>(`/api/v1/access-requests/${requestId}/decision`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

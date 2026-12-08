@@ -21,7 +21,6 @@ import {
 import {
   formatPosition,
   type UserPosition,
-  type UserRole,
   type UserStatus,
   type UserSummary,
 } from '../api/auth';
@@ -47,6 +46,23 @@ const STATUS_BADGE_LIGHT: Record<UserStatus, string> = {
   PENDING: 'border-amber-200 bg-amber-50 text-[#b45309]',
   REJECTED: 'border-red-200 bg-red-50 text-[#dc2626]',
 };
+
+function getAllowedPositions(
+  deptCode: string,
+  canAssignAdmin: boolean
+): Array<{ value: UserPosition; label: string }> {
+  const code = (deptCode || '').trim().toUpperCase();
+  if (code === 'ADMINISTRATION') {
+    return canAssignAdmin ? [{ value: 'SYSTEM_ADMIN', label: 'System Administrator' }] : [];
+  }
+  if (code === 'EXECUTIVES') {
+    return [{ value: 'HEAD', label: 'Executive' }];
+  }
+  return [
+    { value: 'OFFICER', label: 'Officer' },
+    { value: 'HEAD', label: 'Department Head' },
+  ];
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -78,7 +94,6 @@ export function AdminUsersPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteDeptCode, setInviteDeptCode] = useState('SALES_PROCUREMENT');
   const [invitePosition, setInvitePosition] = useState<UserPosition>('OFFICER');
-  const [inviteRole, setInviteRole] = useState<UserRole>('STAFF');
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -131,6 +146,37 @@ export function AdminUsersPage() {
   const disabledCount = users.filter((u) => u.status === 'DISABLED').length;
   const statusStyles = isDark ? STATUS_BADGE_DARK : STATUS_BADGE_LIGHT;
 
+  const assignableDepartments = useMemo(
+    () => departments.filter((d) => isAdmin || d.code.toUpperCase() !== 'ADMINISTRATION'),
+    [departments, isAdmin]
+  );
+
+  const invitePositionOptions = useMemo(
+    () => getAllowedPositions(inviteDeptCode, isAdmin),
+    [inviteDeptCode, isAdmin]
+  );
+
+  const editPositionOptions = useMemo(
+    () => getAllowedPositions(editDeptCode, isAdmin),
+    [editDeptCode, isAdmin]
+  );
+
+  function handleInviteDeptChange(nextDept: string) {
+    setInviteDeptCode(nextDept);
+    const allowed = getAllowedPositions(nextDept, isAdmin);
+    if (allowed.length > 0 && !allowed.some((opt) => opt.value === invitePosition)) {
+      setInvitePosition(allowed[0].value);
+    }
+  }
+
+  function handleEditDeptChange(nextDept: string) {
+    setEditDeptCode(nextDept);
+    const allowed = getAllowedPositions(nextDept, isAdmin);
+    if (allowed.length > 0 && !allowed.some((opt) => opt.value === editPosition)) {
+      setEditPosition(allowed[0].value);
+    }
+  }
+
   async function handleInviteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inviting) return;
@@ -141,6 +187,12 @@ export function AdminUsersPage() {
       return;
     }
 
+    const allowed = getAllowedPositions(inviteDeptCode, isAdmin);
+    if (!allowed.some((opt) => opt.value === invitePosition)) {
+      setInviteError('The selected position is not valid for this department');
+      return;
+    }
+
     setInviting(true);
     try {
       const res = await inviteUser({
@@ -148,14 +200,13 @@ export function AdminUsersPage() {
         email: inviteEmail.trim(),
         departmentCode: inviteDeptCode,
         position: invitePosition,
-        role: isAdmin ? inviteRole : 'STAFF',
+        role: invitePosition === 'SYSTEM_ADMIN' ? 'ADMIN' : 'STAFF',
       });
       setInviteOpen(false);
       setInviteName('');
       setInviteEmail('');
       setInviteDeptCode('SALES_PROCUREMENT');
       setInvitePosition('OFFICER');
-      setInviteRole('STAFF');
       setGeneratedLink({ title: 'Account setup link created', data: res });
       await loadData();
     } catch (err: unknown) {
@@ -166,9 +217,14 @@ export function AdminUsersPage() {
   }
 
   function openEditModal(target: UserSummary) {
+    const initialDept = target.departmentCode || assignableDepartments[0]?.code || 'SALES_PROCUREMENT';
+    const allowed = getAllowedPositions(initialDept, isAdmin);
+    const initialPos = allowed.some((opt) => opt.value === target.position)
+      ? target.position
+      : allowed[0]?.value ?? 'OFFICER';
     setEditingUser(target);
-    setEditDeptCode(target.departmentCode || departments[0]?.code || 'SALES_PROCUREMENT');
-    setEditPosition(target.position);
+    setEditDeptCode(initialDept);
+    setEditPosition(initialPos);
     setEditError(null);
   }
 
@@ -507,7 +563,7 @@ export function AdminUsersPage() {
                             </span>
                           </td>
                           <td className={`px-5 py-4 text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                            {formatPosition(u.position)}
+                            {formatPosition(u.position, u.departmentCode)}
                           </td>
                           <td className="px-5 py-4">
                             <span
@@ -653,16 +709,16 @@ export function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="invite-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <label htmlFor="invite-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-[#d4d4d8]' : 'text-[#484848]'}`}>
                     Department
                   </label>
                   <select
                     id="invite-dept"
                     value={inviteDeptCode}
-                    onChange={(e) => setInviteDeptCode(e.target.value)}
+                    onChange={(e) => handleInviteDeptChange(e.target.value)}
                     className={inputModalClass}
                   >
-                    {departments.map((d) => (
+                    {assignableDepartments.map((d) => (
                       <option key={d.code} value={d.code}>
                         {d.name}
                       </option>
@@ -671,37 +727,30 @@ export function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="invite-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <label htmlFor="invite-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-[#d4d4d8]' : 'text-[#484848]'}`}>
                     Position
                   </label>
                   <select
                     id="invite-position"
                     value={invitePosition}
+                    disabled={invitePositionOptions.length <= 1}
                     onChange={(e) => setInvitePosition(e.target.value as UserPosition)}
-                    className={inputModalClass}
+                    className={`${inputModalClass} disabled:opacity-80`}
                   >
-                    <option value="OFFICER">Officer</option>
-                    <option value="HEAD">Department Head</option>
-                    {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
+                    {invitePositionOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
+                  <p className={`mt-1.5 text-[11px] ${isDark ? 'text-[#a1a1aa]' : 'text-[#6a6a6a]'}`}>
+                    {inviteDeptCode === 'EXECUTIVES'
+                      ? 'Executives hold executive access directly and do not have officer or staff sub-roles.'
+                      : inviteDeptCode === 'ADMINISTRATION'
+                      ? 'Administration accounts automatically receive System Administrator platform access.'
+                      : 'Department Heads manage their department collections and can request cross-department access.'}
+                  </p>
                 </div>
-
-                {isAdmin && (
-                  <div>
-                    <label htmlFor="invite-role" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      Platform role
-                    </label>
-                    <select
-                      id="invite-role"
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as UserRole)}
-                      className={inputModalClass}
-                    >
-                      <option value="STAFF">Staff</option>
-                      <option value="ADMIN">System Administrator</option>
-                    </select>
-                  </div>
-                )}
 
                 <div className="flex justify-end gap-3 pt-2">
                   <button
@@ -781,16 +830,16 @@ export function AdminUsersPage() {
                 )}
 
                 <div>
-                  <label htmlFor="edit-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <label htmlFor="edit-dept" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-[#d4d4d8]' : 'text-[#484848]'}`}>
                     Department
                   </label>
                   <select
                     id="edit-dept"
                     value={editDeptCode}
-                    onChange={(e) => setEditDeptCode(e.target.value)}
+                    onChange={(e) => handleEditDeptChange(e.target.value)}
                     className={inputModalClass}
                   >
-                    {departments.map((d) => (
+                    {assignableDepartments.map((d) => (
                       <option key={d.code} value={d.code}>
                         {d.name}
                       </option>
@@ -799,18 +848,21 @@ export function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="edit-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <label htmlFor="edit-position" className={`mb-1.5 block text-xs font-semibold ${isDark ? 'text-[#d4d4d8]' : 'text-[#484848]'}`}>
                     Position
                   </label>
                   <select
                     id="edit-position"
                     value={editPosition}
+                    disabled={editPositionOptions.length <= 1}
                     onChange={(e) => setEditPosition(e.target.value as UserPosition)}
-                    className={inputModalClass}
+                    className={`${inputModalClass} disabled:opacity-80`}
                   >
-                    <option value="OFFICER">Officer</option>
-                    <option value="HEAD">Department Head</option>
-                    {isAdmin && <option value="SYSTEM_ADMIN">System Administrator</option>}
+                    {editPositionOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

@@ -17,6 +17,15 @@ export interface UserSummary {
   createdAt: string;
 }
 
+export interface ColleagueSummary {
+  id: string;
+  name: string;
+  email: string;
+  departmentCode: string | null;
+  department: string | null;
+  position: UserPosition;
+}
+
 export interface AuthResponse {
   accessToken: string;
   expiresInSeconds: number;
@@ -43,10 +52,10 @@ export function canManageAccess(user: UserSummary | null): boolean {
   return user.role === 'ADMIN' || user.position === 'HEAD';
 }
 
-export function formatPosition(position: UserPosition): string {
+export function formatPosition(position: UserPosition, departmentCode?: string | null): string {
   switch (position) {
     case 'HEAD':
-      return 'Department Head';
+      return departmentCode?.toUpperCase() === 'EXECUTIVES' ? 'Executive' : 'Department Head';
     case 'SYSTEM_ADMIN':
       return 'System Administrator';
     case 'DEVELOPER':
@@ -54,6 +63,15 @@ export function formatPosition(position: UserPosition): string {
     default:
       return 'Officer';
   }
+}
+
+export function listColleagueDirectory(): Promise<ColleagueSummary[]> {
+  return apiRequest<ColleagueSummary[]>('/api/v1/users/directory');
+}
+
+export function resolveColleagueByEmail(email: string): Promise<ColleagueSummary> {
+  const qs = new URLSearchParams({ email: email.trim() });
+  return apiRequest<ColleagueSummary>(`/api/v1/users/resolve?${qs.toString()}`);
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {

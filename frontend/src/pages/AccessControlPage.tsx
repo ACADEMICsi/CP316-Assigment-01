@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Check,
   FolderSimple,
   Key,
   LockSimple,
+  PaperPlaneTilt,
   Plus,
   Trash,
   UsersThree,
+  X,
 } from '@phosphor-icons/react';
 import {
   addGroupMember,
+  createAccessRequest,
   createCollection,
   createGrant,
   createGroup,
+  decideAccessRequest,
+  listAccessRequests,
   listApiClients,
   listCollections,
   listGrants,
@@ -21,6 +27,8 @@ import {
   revokeGrant,
   updateCollection,
   type AccessPermission,
+  type AccessRequestScope,
+  type AccessRequestSummary,
   type ApiClientSummary,
   type CollectionSummary,
   type GrantSummary,
@@ -35,16 +43,25 @@ import { useAuth } from '../auth/AuthContext';
 import { AppShell } from '../components/AppShell';
 import { useTheme } from '../theme/ThemeContext';
 
-type TabKey = 'collections' | 'grants' | 'groups';
+type TabKey = 'collections' | 'requests' | 'grants' | 'groups';
 
 export function AccessControlPage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isAdmin = user?.role === 'ADMIN';
+  const isHead = user?.position === 'HEAD';
   const canSeeUsers = canManagePeople(user);
 
-  const [tab, setTab] = useState<TabKey>('collections');
+  const initialTab = ((): TabKey => {
+    const t = searchParams.get('tab');
+    if (t === 'requests' || t === 'grants' || (t === 'groups' && isAdmin)) return t;
+    return 'collections';
+  })();
+
+  const [tab, setTab] = useState<TabKey>(initialTab);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
+  const [accessRequests, setAccessRequests] = useState<AccessRequestSummary[]>([]);
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [grants, setGrants] = useState<GrantSummary[]>([]);
   const [departments, setDepartments] = useState<DepartmentSummary[]>([]);
@@ -54,6 +71,16 @@ export function AccessControlPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Cross-department access request form (Department Heads)
+  const [reqCollectionId, setReqCollectionId] = useState('');
+  const [reqPermission, setReqPermission] = useState<'READ' | 'SUBMIT'>('READ');
+  const [reqScope, setReqScope] = useState<AccessRequestScope>('DEPARTMENT');
+  const [reqExpiresDate, setReqExpiresDate] = useState('');
+  const [reqReason, setReqReason] = useState('');
+  const [submittingReq, setSubmittingReq] = useState(false);
+  const [decidingReqId, setDecidingReqId] = useState<string | null>(null);
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
 
   // Grant filter & form
   const [grantCollectionFilter, setGrantCollectionFilter] = useState('');
@@ -87,18 +114,52 @@ export function AccessControlPage() {
     [collections, isAdmin]
   );
 
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'requests' || t === 'grants' || t === 'collections' || (t === 'groups' && isAdmin)) {
+      setTab(t);
+    }
+  }, [searchParams, isAdmin]);
+
+  const requestableCollections = useMemo(
+    () =>
+      collections.filter(
+        (c) => !c.sandbox && !c.callerPermissions.includes('MANAGE')
+      ),
+    [collections]
+  );
+
+  const pendingIncomingCount = useMemo(
+    () => accessRequests.filter((r) => r.callerCanDecide).length,
+    [accessRequests]
+  );
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [cols, grnts, depts] = await Promise.all([
+      const [cols, depts] = await Promise.all([
         listCollections(),
-        listGrants(),
         listDepartments(),
       ]);
       setCollections(cols);
-      setGrants(grnts);
       setDepartments(depts);
+
+      try {
+        setGrants(await listGrants());
+      } catch {
+        setGrants([]);
+      }
+
+      if (isAdmin || isHead) {
+        try {
+          setAccessRequests(await listAccessRequests());
+        } catch {
+          setAccessRequests([]);
+        }
+      } else {
+        setAccessRequests([]);
+      }
 
       if (isAdmin) {
         try {
@@ -129,7 +190,7 @@ export function AccessControlPage() {
     } finally {
       setLoading(false);
     }
-  }, [canSeeUsers, isAdmin]);
+  }, [canSeeUsers, isAdmin, isHead]);
 
   useEffect(() => {
     loadAll();
@@ -256,6 +317,65 @@ export function AccessControlPage() {
     }
   }
 
+  async function handleSubmitAccessRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reqCollectionId || !reqReason.trim()) {
+      setError('Select a collection and provide a business reason for your request.');
+      return;
+    }
+    setSubmittingReq(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const expiresAt = reqExpiresDate
+        ? new Date(`${reqExpiresDate}T23:59:59Z`).toISOString()
+        : null;
+      await createAccessRequest({
+        collectionId: reqCollectionId,
+        permission: reqPermission,
+        targetScope: reqScope,
+        reason: reqReason.trim(),
+        expiresAt,
+      });
+      setReqCollectionId('');
+      setReqReason('');
+      setReqExpiresDate('');
+      setNotice('Access request submitted. The owning department head has been notified.');
+      await loadAll();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : 'Unable to submit access request');
+    } finally {
+      setSubmittingReq(false);
+    }
+  }
+
+  async function handleDecideAccessRequest(requestId: string, decision: 'APPROVED' | 'DENIED') {
+    setDecidingReqId(requestId);
+    setError(null);
+    setNotice(null);
+    try {
+      await decideAccessRequest(requestId, {
+        decision,
+        decisionNote: decisionNotes[requestId]?.trim() || undefined,
+      });
+      setDecisionNotes((prev) => {
+        const next = { ...prev };
+        delete next[requestId];
+        return next;
+      });
+      setNotice(
+        decision === 'APPROVED'
+          ? 'Access request approved and permission granted. The requesting head has been notified.'
+          : 'Access request denied. The requesting head has been notified.'
+      );
+      await loadAll();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : 'Unable to record decision');
+    } finally {
+      setDecidingReqId(null);
+    }
+  }
+
   async function handleRemoveMember(groupId: string, userId: string) {
     setError(null);
     setNotice(null);
@@ -342,9 +462,12 @@ export function AccessControlPage() {
         >
           {(
             [
-              { key: 'collections' as const, label: 'Collections', icon: FolderSimple },
-              { key: 'grants' as const, label: 'Grants', icon: Key },
-              ...(isAdmin ? [{ key: 'groups' as const, label: 'Groups', icon: UsersThree }] : []),
+              { key: 'collections' as const, label: 'Collections', icon: FolderSimple, badge: 0 },
+              ...(isHead || isAdmin
+                ? [{ key: 'requests' as const, label: 'Access Requests', icon: PaperPlaneTilt, badge: pendingIncomingCount }]
+                : []),
+              { key: 'grants' as const, label: 'Grants', icon: Key, badge: 0 },
+              ...(isAdmin ? [{ key: 'groups' as const, label: 'Groups', icon: UsersThree, badge: 0 }] : []),
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -353,7 +476,10 @@ export function AccessControlPage() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setTab(item.key)}
+                onClick={() => {
+                  setTab(item.key);
+                  setSearchParams(item.key === 'collections' ? {} : { tab: item.key }, { replace: true });
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? isDark
@@ -364,6 +490,11 @@ export function AccessControlPage() {
               >
                 <Icon size={15} />
                 {item.label}
+                {item.badge > 0 && (
+                  <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -531,6 +662,215 @@ export function AccessControlPage() {
                     </button>
                   </form>
                 )}
+              </div>
+            )}
+
+            {tab === 'requests' && (isHead || isAdmin) && (
+              <div className="space-y-6">
+                {isHead && requestableCollections.length > 0 && (
+                  <form
+                    onSubmit={handleSubmitAccessRequest}
+                    className={`rounded-xl border p-5 space-y-4 ${surface}`}
+                  >
+                    <div>
+                      <h2 className="text-base font-semibold">Request access from another department</h2>
+                      <p className={`mt-0.5 text-xs ${muted}`}>
+                        Submit a permission request to the owning department head. They will receive a targeted browser notification and can approve or deny it.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label htmlFor="req-collection" className="mb-1 block text-xs font-medium">
+                          Target collection
+                        </label>
+                        <select
+                          id="req-collection"
+                          required
+                          value={reqCollectionId}
+                          onChange={(e) => setReqCollectionId(e.target.value)}
+                          className={inputCls}
+                        >
+                          <option value="">Select collection</option>
+                          {requestableCollections.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.ownerDepartmentName || c.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="req-perm" className="mb-1 block text-xs font-medium">
+                          Permission
+                        </label>
+                        <select
+                          id="req-perm"
+                          value={reqPermission}
+                          onChange={(e) => setReqPermission(e.target.value as 'READ' | 'SUBMIT')}
+                          className={inputCls}
+                        >
+                          <option value="READ">READ (view, search, download)</option>
+                          <option value="SUBMIT">SUBMIT (upload and see own)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="req-scope" className="mb-1 block text-xs font-medium">
+                          Applies to
+                        </label>
+                        <select
+                          id="req-scope"
+                          value={reqScope}
+                          onChange={(e) => setReqScope(e.target.value as AccessRequestScope)}
+                          className={inputCls}
+                        >
+                          <option value="DEPARTMENT">My whole department</option>
+                          <option value="SELF">Just me</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="req-expires" className="mb-1 block text-xs font-medium">
+                          End date (optional)
+                        </label>
+                        <input
+                          id="req-expires"
+                          type="date"
+                          value={reqExpiresDate}
+                          onChange={(e) => setReqExpiresDate(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="req-reason" className="mb-1 block text-xs font-medium">
+                        Business reason
+                      </label>
+                      <input
+                        id="req-reason"
+                        required
+                        value={reqReason}
+                        onChange={(e) => setReqReason(e.target.value)}
+                        placeholder="e.g. Need Q4 supplier invoices to reconcile project material costs"
+                        className={inputCls}
+                      />
+                    </div>
+
+                    <button type="submit" disabled={submittingReq} className={primaryBtn}>
+                      <PaperPlaneTilt size={15} />
+                      {submittingReq ? 'Sending request...' : 'Submit access request'}
+                    </button>
+                  </form>
+                )}
+
+                <div className={`rounded-xl border ${surface}`}>
+                  <div
+                    className={`flex items-center justify-between border-b px-4 py-3 ${
+                      isDark ? 'border-[#262626]' : 'border-[#ebebeb]'
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">
+                      Incoming and outgoing access requests ({accessRequests.length})
+                    </span>
+                  </div>
+
+                  {accessRequests.length === 0 ? (
+                    <p className={`p-6 text-sm ${muted}`}>
+                      No cross-department access requests yet.
+                    </p>
+                  ) : (
+                    <div className={`divide-y ${isDark ? 'divide-[#262626]' : 'divide-[#f1f1f1]'}`}>
+                      {accessRequests.map((req) => (
+                        <div key={req.id} className="p-4 space-y-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-semibold">{req.collectionName}</span>
+                                <span className={`rounded border px-2 py-0.5 text-xs font-medium ${permBadge(req.permission)}`}>
+                                  {req.permission}
+                                </span>
+                                <span
+                                  className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                                    isDark
+                                      ? 'border-[#333333] bg-[#1c1c1c] text-[#d4d4d8]'
+                                      : 'border-[#e5e7eb] bg-[#faf9f7] text-[#484848]'
+                                  }`}
+                                >
+                                  {req.targetScope === 'DEPARTMENT' ? 'Whole department' : 'Head only'}
+                                </span>
+                                <span
+                                  className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                                    req.status === 'APPROVED'
+                                      ? isDark
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                      : req.status === 'DENIED'
+                                      ? isDark
+                                        ? 'border-red-500/40 bg-red-500/15 text-red-300'
+                                        : 'border-red-200 bg-red-50 text-red-700'
+                                      : isDark
+                                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                                  }`}
+                                >
+                                  {req.status}
+                                </span>
+                              </div>
+                              <p className={`text-xs ${muted}`}>
+                                Requested by <strong className={isDark ? 'text-white' : 'text-[#222222]'}>{req.requesterName}</strong>
+                                {req.requesterDepartmentName ? ` (${req.requesterDepartmentName})` : ''} on {formatDateTime(req.createdAt)}
+                                {req.expiresAt ? ` - Until ${formatDateTime(req.expiresAt)}` : ''}
+                              </p>
+                              <p className="text-sm">{req.reason}</p>
+                              {req.decidedByName && (
+                                <p className={`text-xs ${muted}`}>
+                                  {req.status === 'APPROVED' ? 'Approved' : 'Denied'} by {req.decidedByName} on {formatDateTime(req.decidedAt)}
+                                  {req.decisionNote ? ` - "${req.decisionNote}"` : ''}
+                                </p>
+                              )}
+                            </div>
+
+                            {req.callerCanDecide && (
+                              <div className="flex flex-col gap-2 sm:items-end">
+                                <input
+                                  type="text"
+                                  value={decisionNotes[req.id] ?? ''}
+                                  onChange={(e) =>
+                                    setDecisionNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                                  }
+                                  placeholder="Optional review note..."
+                                  className={`${inputCls} sm:w-64`}
+                                />
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={decidingReqId === req.id}
+                                    onClick={() => void handleDecideAccessRequest(req.id, 'APPROVED')}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Check size={13} weight="bold" />
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={decidingReqId === req.id}
+                                    onClick={() => void handleDecideAccessRequest(req.id, 'DENIED')}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <X size={13} weight="bold" />
+                                    Deny
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

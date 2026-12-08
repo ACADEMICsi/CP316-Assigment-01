@@ -103,7 +103,7 @@ class AccessAndSystemsIntegrationTest {
         TestUser procOfficer = createUser("Procurement Officer", "SALES_PROCUREMENT", "OFFICER");
         TestUser finOfficer = createUser("Finance Officer", "FINANCE", "OFFICER");
         TestUser hrOfficer = createUser("HR Officer", "HR", "OFFICER");
-        TestUser execOfficer = createUser("Executive Officer", "EXECUTIVES", "OFFICER");
+        TestUser execOfficer = createUser("Executive Director", "EXECUTIVES", "HEAD");
 
         // Admin has zero grants by default -> cannot upload or read Client Contracts
         mockMvc.perform(multipart("/api/v1/documents")

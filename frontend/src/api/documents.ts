@@ -64,6 +64,44 @@ export interface DocumentLinkRecord {
   createdAt: string;
 }
 
+export interface DocumentShareRecord {
+  id: string;
+  documentId: string;
+  recipientUserId: string;
+  recipientName: string;
+  recipientEmail: string;
+  recipientDepartment: string | null;
+  sharedByUserId: string;
+  sharedByName: string;
+  sharedByDepartment: string | null;
+  note: string | null;
+  expiresAt: string | null;
+  active: boolean;
+  callerCanRevoke: boolean;
+  createdAt: string;
+}
+
+export interface LinkSystemOption {
+  name: string;
+  departmentName: string | null;
+  connectedToCollection: boolean;
+  registered: boolean;
+}
+
+export interface LinkRecordOption {
+  recordNumber: string;
+  systemName: string | null;
+  documentId: string;
+  documentTitle: string | null;
+  collectionName: string;
+  sharedWithMe: boolean;
+}
+
+export interface LinkOptionsResponse {
+  systems: LinkSystemOption[];
+  records: LinkRecordOption[];
+}
+
 export interface UpdateDocumentPayload {
   title?: string;
   documentType?: string;
@@ -194,6 +232,34 @@ export function deleteDocumentLink(
   return apiRequest<void>(`/api/v1/documents/${documentId}/links/${linkId}`, {
     method: "DELETE",
   });
+}
+
+export function listDocumentShares(documentId: string): Promise<DocumentShareRecord[]> {
+  return apiRequest<DocumentShareRecord[]>(`/api/v1/documents/${documentId}/shares`);
+}
+
+export function shareDocument(
+  documentId: string,
+  payload: { recipientUserId?: string; recipientEmail?: string; note?: string; expiresAt?: string | null },
+): Promise<DocumentShareRecord> {
+  return apiRequest<DocumentShareRecord>(`/api/v1/documents/${documentId}/shares`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeDocumentShare(
+  documentId: string,
+  shareId: string,
+): Promise<void> {
+  return apiRequest<void>(`/api/v1/documents/${documentId}/shares/${shareId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getDocumentLinkOptions(collectionId?: string): Promise<LinkOptionsResponse> {
+  const qs = collectionId ? `?collectionId=${encodeURIComponent(collectionId)}` : "";
+  return apiRequest<LinkOptionsResponse>(`/api/v1/documents/link-options${qs}`);
 }
 
 export function updateDocument(

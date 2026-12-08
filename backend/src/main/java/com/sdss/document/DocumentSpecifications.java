@@ -71,6 +71,10 @@ public final class DocumentSpecifications {
                 ));
             }
 
+            if (!scope.sharedDocumentIds().isEmpty()) {
+                accessBranches.add(root.get("id").in(scope.sharedDocumentIds()));
+            }
+
             if (accessBranches.isEmpty()) {
                 return cb.disjunction();
             }

@@ -8,6 +8,7 @@ import com.sdss.system.ApiClientRepository;
 import com.sdss.user.Department;
 import com.sdss.user.DepartmentRepository;
 import com.sdss.user.User;
+import com.sdss.user.UserPosition;
 import com.sdss.user.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -65,9 +66,12 @@ public class AccessAdminService {
         Map<UUID, Department> depts = departmentRepository.findAll().stream()
                 .collect(Collectors.toMap(Department::getId, d -> d));
         Map<UUID, Set<AccessPermission>> effective = accessPolicy.effectivePermissions(caller);
+        boolean isHead = caller.isUser() && userRepository.findById(caller.userId())
+                .map(u -> u.getPosition() == UserPosition.HEAD)
+                .orElse(false);
         boolean canSeeAll = caller.isSystemAdmin()
                 || caller.isDeveloper()
-                || effective.values().stream().anyMatch(p -> p.contains(AccessPermission.MANAGE));
+                || isHead;
 
         return collectionRepository.findAllByOrderBySandboxAscNameAsc().stream()
                 .filter(c -> canSeeAll || !effective.getOrDefault(c.getId(), Set.of()).isEmpty())

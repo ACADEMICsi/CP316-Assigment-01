@@ -11,13 +11,16 @@ import {
   DownloadSimple,
   LinkSimple,
   Lock,
+  PaperPlaneTilt,
   PencilSimple,
   Plus,
+  ShareNetwork,
   ShieldCheck,
   Trash,
 } from "@phosphor-icons/react";
 
 import { listCollections, type CollectionSummary } from "../api/access";
+import { canManagePeople, listColleagueDirectory, type ColleagueSummary } from "../api/auth";
 import { ApiError } from "../api/client";
 import {
   createDocumentLink,
@@ -27,17 +30,25 @@ import {
   formatBytes,
   formatDateTime,
   getDocument,
+  getDocumentLinkOptions,
   listDocumentLinks,
+  listDocumentShares,
   rescanDocument,
   retryExtractionDocument,
+  revokeDocumentShare,
+  shareDocument,
   updateDocument,
   type DocumentLinkRecord,
   type DocumentRecord,
+  type DocumentShareRecord,
   type DocumentStatus,
+  type LinkOptionsResponse,
 } from "../api/documents";
 
 import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
+import { ColleaguePicker } from "../components/ColleaguePicker";
+import { SearchableComboInput, type ComboOption } from "../components/SearchableComboInput";
 import {
   DocumentProcessingTimeline,
   buildDocumentTimeline,
@@ -86,6 +97,14 @@ export function DocumentDetailsPage() {
 
   const [doc, setDoc] = useState<DocumentRecord | null>(null);
   const [links, setLinks] = useState<DocumentLinkRecord[]>([]);
+  const [shares, setShares] = useState<DocumentShareRecord[]>([]);
+  const [colleagues, setColleagues] = useState<ColleagueSummary[]>([]);
+  const [showSharePanel, setShowSharePanel] = useState(false);
+  const [selectedRecipient, setSelectedRecipient] = useState<ColleagueSummary | null>(null);
+  const [shareNote, setShareNote] = useState("");
+  const [shareExpiresDate, setShareExpiresDate] = useState("");
+  const [savingShare, setSavingShare] = useState(false);
+  const [revokingShareId, setRevokingShareId] = useState<string | null>(null);
   const [managedCollections, setManagedCollections] = useState<CollectionSummary[]>([]);
   const [managedCollectionCodes, setManagedCollectionCodes] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -97,7 +116,9 @@ export function DocumentDetailsPage() {
   const [extracting, setExtracting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
+  const [copiedExtRef, setCopiedExtRef] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [linkOptions, setLinkOptions] = useState<LinkOptionsResponse>({ systems: [], records: [] });
 
   const [showLinkForm, setShowLinkForm] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
@@ -129,15 +150,23 @@ export function DocumentDetailsPage() {
     setActionError(null);
     setDoc(null);
 
-    Promise.all([getDocument(id), listDocumentLinks(id)])
-      .then(([row, docLinks]) => {
+    Promise.all([getDocument(id), listDocumentLinks(id), listDocumentShares(id)])
+      .then(([row, docLinks, docShares]) => {
         if (active) {
           setDoc(row);
           setLinks(docLinks);
+          setShares(docShares);
           setEditTitle(row.title || row.originalFileName);
           setEditDocType(row.documentType || "");
           setEditExternalRef(row.externalReference || "");
           setEditCollectionCode(row.collectionCode || "");
+          getDocumentLinkOptions(row.collectionId)
+            .then((opts) => {
+              if (active) setLinkOptions(opts);
+            })
+            .catch(() => {
+              // Non-critical fallback: manual entry still works
+            });
         }
       })
       .catch((err: unknown) => {
@@ -172,10 +201,64 @@ export function DocumentDetailsPage() {
       .catch(() => {
         // Backend enforces authorization
       });
+    listColleagueDirectory()
+      .then((people) => {
+        if (active) setColleagues(people);
+      })
+      .catch(() => {
+        // Non-critical if directory unavailable
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  const incomingShare = shares.find((s) => s.recipientUserId === user?.id);
+
+  async function handleShareSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!doc || !selectedRecipient || savingShare) return;
+    setSavingShare(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const expiresAt = shareExpiresDate
+        ? new Date(`${shareExpiresDate}T23:59:59Z`).toISOString()
+        : null;
+      const created = await shareDocument(doc.id, {
+        recipientUserId: selectedRecipient.id,
+        note: shareNote.trim() || undefined,
+        expiresAt,
+      });
+      setShares((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      setSelectedRecipient(null);
+      setShareNote("");
+      setShareExpiresDate("");
+      setActionNotice(
+        `Shared with ${created.recipientName}${created.recipientDepartment ? ` (${created.recipientDepartment})` : ""} and sent a notification.`
+      );
+    } catch (err: unknown) {
+      setActionError(err instanceof ApiError ? err.message : "Unable to share document.");
+    } finally {
+      setSavingShare(false);
+    }
+  }
+
+  async function handleRevokeShare(share: DocumentShareRecord) {
+    if (!doc || revokingShareId) return;
+    setRevokingShareId(share.id);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      await revokeDocumentShare(doc.id, share.id);
+      setShares((prev) => prev.filter((s) => s.id !== share.id));
+      setActionNotice(`Revoked file access for ${share.recipientName}.`);
+    } catch (err: unknown) {
+      setActionError(err instanceof ApiError ? err.message : "Unable to revoke share.");
+    } finally {
+      setRevokingShareId(null);
+    }
+  }
 
   const canManage = Boolean(
     doc?.collectionCode && managedCollectionCodes.has(doc.collectionCode),
@@ -210,6 +293,34 @@ export function DocumentDetailsPage() {
     setCopiedText(true);
     window.setTimeout(() => setCopiedText(false), 2000);
   }
+
+  async function handleCopyExternalRef() {
+    if (!doc?.externalReference) return;
+    await navigator.clipboard.writeText(doc.externalReference);
+    setCopiedExtRef(true);
+    window.setTimeout(() => setCopiedExtRef(false), 2000);
+  }
+
+  const systemComboOptions: ComboOption[] = linkOptions.systems.map((sys) => ({
+    value: sys.name,
+    label: sys.name,
+    subtitle: sys.departmentName
+      ? `${sys.departmentName}${sys.registered ? " - Registered system" : ""}`
+      : sys.registered
+      ? "Registered external system"
+      : "Previously linked system",
+    badge: sys.connectedToCollection ? "Connected" : sys.registered ? "Registered" : null,
+    badgeTone: sys.connectedToCollection ? "emerald" : "neutral",
+  }));
+
+  const recordComboOptions: ComboOption[] = linkOptions.records.map((rec) => ({
+    value: rec.recordNumber,
+    label: rec.recordNumber,
+    subtitle: [rec.documentTitle, rec.collectionName, rec.systemName].filter(Boolean).join(" - "),
+    badge: rec.sharedWithMe ? "Shared with you" : null,
+    badgeTone: "neutral",
+    meta: rec.systemName,
+  }));
 
   async function handleCreateLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -418,6 +529,17 @@ export function DocumentDetailsPage() {
                 </button>
               )}
 
+              {doc.status === "ACCEPTED" && (
+                <button
+                  type="button"
+                  onClick={() => setShowSharePanel((v) => !v)}
+                  className={secondaryBtn}
+                >
+                  <ShareNetwork size={14} aria-hidden="true" />
+                  {showSharePanel ? "Close share" : `Share${shares.length > 0 ? ` (${shares.length})` : ""}`}
+                </button>
+              )}
+
               {canManage && (
                 <button
                   type="button"
@@ -492,6 +614,135 @@ export function DocumentDetailsPage() {
             </div>
           )}
 
+          {incomingShare && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${
+                isDark
+                  ? "border-[#333333] bg-[#1a1a1a] text-[#e4e4e7]"
+                  : "border-[#d4d4d4] bg-[#faf9f7] text-[#222222]"
+              }`}
+            >
+              <span>
+                Shared with you by{" "}
+                <strong>{incomingShare.sharedByName}</strong>
+                {incomingShare.sharedByDepartment ? ` (${incomingShare.sharedByDepartment})` : ""}
+                {incomingShare.note ? ` - "${incomingShare.note}"` : ""}
+              </span>
+              <span className={mutedText}>
+                Shared {formatDateTime(incomingShare.createdAt)}
+              </span>
+            </div>
+          )}
+
+          {showSharePanel && doc.status === "ACCEPTED" && (
+            <section
+              className={`rounded-xl border p-5 space-y-4 ${
+                isDark ? "border-[#52525b] bg-[#141414]" : "border-[#222222] bg-white"
+              }`}
+            >
+              <div className={`border-b pb-3 ${divider}`}>
+                <h2 className={`text-sm font-semibold ${primaryText}`}>
+                  Send file to a colleague
+                </h2>
+                <p className={`mt-0.5 text-xs ${mutedText}`}>
+                  Grants direct view and download access to this file (even across departments) and sends a private browser popup notification via ntfy.
+                </p>
+              </div>
+
+              <form onSubmit={handleShareSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label htmlFor="share-recipient" className={`text-xs font-medium ${primaryText}`}>
+                    Colleague
+                  </label>
+                  <ColleaguePicker
+                    colleagues={colleagues}
+                    selected={selectedRecipient}
+                    onSelect={setSelectedRecipient}
+                    canSeeAllDepartments={canManagePeople(user)}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="share-expires" className={`text-xs font-medium ${primaryText}`}>
+                    End date (optional)
+                  </label>
+                  <input
+                    id="share-expires"
+                    type="date"
+                    value={shareExpiresDate}
+                    onChange={(e) => setShareExpiresDate(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="share-note" className={`text-xs font-medium ${primaryText}`}>
+                    Note (optional)
+                  </label>
+                  <input
+                    id="share-note"
+                    type="text"
+                    value={shareNote}
+                    onChange={(e) => setShareNote(e.target.value)}
+                    placeholder="e.g. Sharing signed invoice for finance verification"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={savingShare || !selectedRecipient}
+                    className="sdss-btn-3d h-9 w-full px-4 text-xs"
+                  >
+                    <PaperPlaneTilt size={14} aria-hidden="true" />
+                    {savingShare ? "Sharing..." : "Share & notify"}
+                  </button>
+                </div>
+              </form>
+
+              {shares.length > 0 && (
+                <div className={`border-t pt-3 ${divider}`}>
+                  <p className={`mb-2 text-xs font-semibold ${primaryText}`}>
+                    People with direct access ({shares.length})
+                  </p>
+                  <ul className={`divide-y ${divideY}`}>
+                    {shares.map((s) => (
+                      <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                        <div>
+                          <span className={`font-medium ${primaryText}`}>{s.recipientName}</span>
+                          {s.recipientDepartment && (
+                            <span className={`ml-1.5 ${mutedText}`}>({s.recipientDepartment})</span>
+                          )}
+                          <span className={`ml-2 ${mutedText}`}>
+                            shared by {s.sharedByName}
+                            {s.expiresAt ? ` - until ${formatDateTime(s.expiresAt)}` : ""}
+                          </span>
+                          {s.note && <p className={`mt-0.5 ${mutedText}`}>"{s.note}"</p>}
+                        </div>
+                        {s.callerCanRevoke && (
+                          <button
+                            type="button"
+                            disabled={revokingShareId === s.id}
+                            onClick={() => void handleRevokeShare(s)}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-50 ${
+                              isDark
+                                ? "border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                                : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                            }`}
+                          >
+                            <Trash size={12} />
+                            Revoke
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* 1. Compact Summary Metadata Strip */}
           <section className={`rounded-xl border px-5 py-4 ${surface}`}>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -508,9 +759,25 @@ export function DocumentDetailsPage() {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className={`text-[11px] font-medium ${mutedText}`}>External ref / PO</dt>
-                <dd className={`mt-0.5 truncate font-mono text-xs font-medium ${primaryText}`}>
-                  {doc.externalReference || "-"}
+                <dt className={`text-[11px] font-medium ${mutedText}`}>Record ID / External ref</dt>
+                <dd className="mt-0.5 flex items-center gap-1.5">
+                  <span className={`truncate font-mono text-xs font-medium ${primaryText}`} title={doc.externalReference || ""}>
+                    {doc.externalReference || "-"}
+                  </span>
+                  {doc.externalReference && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyExternalRef()}
+                      title="Copy record ID"
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                        isDark
+                          ? "border-[#333333] bg-[#1c1c1c] text-[#a1a1aa] hover:text-white"
+                          : "border-[#e5e7eb] bg-[#faf9f7] text-[#6a6a6a] hover:text-[#111827]"
+                      }`}
+                    >
+                      {copiedExtRef ? <Check size={11} /> : <Copy size={11} />}
+                    </button>
+                  )}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -751,28 +1018,34 @@ export function DocumentDetailsPage() {
                       <label htmlFor="link-system" className={`text-xs font-medium ${primaryText}`}>
                         System name *
                       </label>
-                      <input
+                      <SearchableComboInput
                         id="link-system"
-                        type="text"
                         required
                         value={linkSystemName}
-                        onChange={(e) => setLinkSystemName(e.target.value)}
-                        placeholder="e.g. ERP, CRM, Billing"
-                        className={inputClass}
+                        onChange={setLinkSystemName}
+                        options={systemComboOptions}
+                        placeholder="Search registered systems or type name..."
+                        emptyMessage="No registered systems match. Type any system name to link."
                       />
                     </div>
                     <div>
                       <label htmlFor="link-record" className={`text-xs font-medium ${primaryText}`}>
                         Record number *
                       </label>
-                      <input
+                      <SearchableComboInput
                         id="link-record"
-                        type="text"
                         required
+                        mono
                         value={linkRecordNumber}
-                        onChange={(e) => setLinkRecordNumber(e.target.value)}
-                        placeholder="e.g. PO-2026-884"
-                        className={inputClass}
+                        onChange={setLinkRecordNumber}
+                        onSelectOption={(opt) => {
+                          if (!linkSystemName.trim() && opt.meta) {
+                            setLinkSystemName(opt.meta);
+                          }
+                        }}
+                        options={recordComboOptions}
+                        placeholder="Search department/shared records or type ID..."
+                        emptyMessage="No matching record IDs. Enter a new record number."
                       />
                     </div>
                   </div>

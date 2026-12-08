@@ -1,6 +1,7 @@
 package com.sdss.document;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.core.io.Resource;
 
@@ -191,6 +192,56 @@ public final class DocumentDtos {
             String originalFileName,
             String mimeType,
             long sizeBytes
+    ) {
+    }
+
+    public record CreateShareRequest(
+            UUID recipientUserId,
+            @Size(max = 255) String recipientEmail,
+            @Size(max = 500) String note,
+            Instant expiresAt
+    ) {
+    }
+
+    public record DocumentShareResponse(
+            UUID id,
+            UUID documentId,
+            UUID recipientUserId,
+            String recipientName,
+            String recipientEmail,
+            String recipientDepartment,
+            UUID sharedByUserId,
+            String sharedByName,
+            String sharedByDepartment,
+            String note,
+            Instant expiresAt,
+            boolean active,
+            boolean callerCanRevoke,
+            Instant createdAt
+    ) {
+    }
+
+    public record LinkSystemOption(
+            String name,
+            String departmentName,
+            boolean connectedToCollection,
+            boolean registered
+    ) {
+    }
+
+    public record LinkRecordOption(
+            String recordNumber,
+            String systemName,
+            UUID documentId,
+            String documentTitle,
+            String collectionName,
+            boolean sharedWithMe
+    ) {
+    }
+
+    public record LinkOptionsResponse(
+            java.util.List<LinkSystemOption> systems,
+            java.util.List<LinkRecordOption> records
     ) {
     }
 }

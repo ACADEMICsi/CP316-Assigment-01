@@ -116,6 +116,26 @@ public final class AuthDtos {
         }
     }
 
+    public record ColleagueSummary(
+            UUID id,
+            String name,
+            String email,
+            String departmentCode,
+            String department,
+            UserPosition position
+    ) {
+        public static ColleagueSummary from(User user, String departmentCode) {
+            return new ColleagueSummary(
+                    user.getId(),
+                    user.getName(),
+                    user.getEmail(),
+                    departmentCode,
+                    user.getDepartment(),
+                    user.getPosition()
+            );
+        }
+    }
+
     public record AuthResponse(
             String accessToken,
             long expiresInSeconds,
