@@ -1,14 +1,18 @@
 package com.sdss.document;
 
+import com.sdss.access.AccessGrant;
+import com.sdss.access.AccessGrantRepository;
 import com.sdss.access.AccessPolicy;
 import com.sdss.access.DocumentCollection;
 import com.sdss.access.DocumentCollectionRepository;
+import com.sdss.access.PrincipalType;
 import com.sdss.audit.AuditService;
 import com.sdss.common.health.HealthDtos;
 import com.sdss.notification.DeliveryChannel;
 import com.sdss.notification.NotificationDelivery;
 import com.sdss.notification.NotificationDeliveryRepository;
 import com.sdss.notification.NotificationService;
+import com.sdss.notification.UserNotificationService;
 import com.sdss.common.error.ApiException;
 import com.sdss.common.security.AccessCaller;
 import com.sdss.document.port.FileStorage;
@@ -19,8 +23,12 @@ import com.sdss.document.port.TextExtractor;
 import com.sdss.document.port.VirusScanner;
 import com.sdss.system.ApiClient;
 import com.sdss.system.ApiClientRepository;
+import com.sdss.user.Department;
+import com.sdss.user.DepartmentRepository;
 import com.sdss.user.User;
 import com.sdss.user.UserRepository;
+import com.sdss.user.UserRole;
+import com.sdss.user.UserStatus;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -35,13 +43,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.Year;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -50,7 +63,10 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final DocumentLinkRepository documentLinkRepository;
+    private final DocumentShareRepository documentShareRepository;
     private final DocumentCollectionRepository collectionRepository;
+    private final AccessGrantRepository accessGrantRepository;
+    private final DepartmentRepository departmentRepository;
     private final UserRepository userRepository;
     private final ApiClientRepository apiClientRepository;
     private final AccessPolicy accessPolicy;
@@ -62,11 +78,15 @@ public class DocumentService {
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final NotificationDeliveryRepository notificationDeliveryRepository;
+    private final UserNotificationService userNotificationService;
 
     public DocumentService(
             DocumentRepository documentRepository,
             DocumentLinkRepository documentLinkRepository,
+            DocumentShareRepository documentShareRepository,
             DocumentCollectionRepository collectionRepository,
+            AccessGrantRepository accessGrantRepository,
+            DepartmentRepository departmentRepository,
             UserRepository userRepository,
             ApiClientRepository apiClientRepository,
             AccessPolicy accessPolicy,
@@ -77,10 +97,14 @@ public class DocumentService {
             OcrExtractor ocrExtractor,
             AuditService auditService,
             NotificationService notificationService,
-            NotificationDeliveryRepository notificationDeliveryRepository) {
+            NotificationDeliveryRepository notificationDeliveryRepository,
+            UserNotificationService userNotificationService) {
         this.documentRepository = documentRepository;
         this.documentLinkRepository = documentLinkRepository;
+        this.documentShareRepository = documentShareRepository;
         this.collectionRepository = collectionRepository;
+        this.accessGrantRepository = accessGrantRepository;
+        this.departmentRepository = departmentRepository;
         this.userRepository = userRepository;
         this.apiClientRepository = apiClientRepository;
         this.accessPolicy = accessPolicy;
@@ -92,6 +116,7 @@ public class DocumentService {
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.notificationDeliveryRepository = notificationDeliveryRepository;
+        this.userNotificationService = userNotificationService;
     }
 
     @Transactional
@@ -155,7 +180,9 @@ public class DocumentService {
             doc.setTitle(title != null && !title.isBlank() ? title.trim() : validated.sanitizedFileName());
             doc.setDocumentType(documentType != null && !documentType.isBlank() ? documentType.trim() : null);
             doc.setExternalReference(
-                    externalReference != null && !externalReference.isBlank() ? externalReference.trim() : null);
+                    externalReference != null && !externalReference.isBlank()
+                            ? externalReference.trim()
+                            : generateExternalReference(targetCollection.getCode()));
             doc.setSubjectUserId(resolvedSubjectUserId);
             doc.setChecksum(checksum);
             doc.setOriginalFileName(validated.sanitizedFileName());
@@ -414,6 +441,294 @@ public class DocumentService {
                 "DOCUMENT_LINK_DELETED",
                 doc.getId(),
                 "Removed link to " + link.getSystemName() + " record " + link.getRecordNumber());
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentDtos.LinkOptionsResponse getLinkOptions(AccessCaller caller, UUID collectionId) {
+        Instant now = Instant.now();
+        Map<UUID, String> deptNames = departmentRepository.findAll().stream()
+                .collect(Collectors.toMap(Department::getId, Department::getName));
+        Map<UUID, String> colNames = collectionRepository.findAll().stream()
+                .collect(Collectors.toMap(DocumentCollection::getId, DocumentCollection::getName));
+
+        // 1. Registered active external systems (highlight those granted access to this collection)
+        Set<UUID> connectedClientIds = new HashSet<>();
+        if (collectionId != null) {
+            for (AccessGrant g : accessGrantRepository.findByCollectionIdOrderByCreatedAtDesc(collectionId)) {
+                if (g.getPrincipalType() == PrincipalType.API_CLIENT && g.isActiveAt(now)) {
+                    connectedClientIds.add(g.getPrincipalId());
+                }
+            }
+        }
+
+        Map<String, DocumentDtos.LinkSystemOption> systemsByLower = new LinkedHashMap<>();
+        List<ApiClient> usableClients = apiClientRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(c -> c.isUsableAt(now))
+                .sorted(Comparator
+                        .comparing((ApiClient c) -> !connectedClientIds.contains(c.getId()))
+                        .thenComparing(ApiClient::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        for (ApiClient client : usableClients) {
+            systemsByLower.putIfAbsent(
+                    client.getName().toLowerCase(Locale.ROOT),
+                    new DocumentDtos.LinkSystemOption(
+                            client.getName(),
+                            deptNames.get(client.getOwningDepartmentId()),
+                            connectedClientIds.contains(client.getId()),
+                            true
+                    )
+            );
+        }
+
+        // 2. Records strictly from documents visible to this caller (own department + shared with them)
+        Map<String, DocumentDtos.LinkRecordOption> recordsByKey = new LinkedHashMap<>();
+        AccessPolicy.DocumentReadScope scope = accessPolicy.buildReadScope(caller);
+        if (!scope.isEmpty()) {
+            List<Document> visibleDocs = documentRepository.findAll(
+                    DocumentSpecifications.visibleAndMatching(scope, null, null, null, null),
+                    Sort.by(Sort.Direction.DESC, "createdAt")
+            );
+            Map<UUID, Document> docById = new HashMap<>();
+            List<UUID> visibleIds = new ArrayList<>();
+            for (Document d : visibleDocs) {
+                docById.put(d.getId(), d);
+                visibleIds.add(d.getId());
+                if (d.getExternalReference() != null && !d.getExternalReference().isBlank()) {
+                    String ref = d.getExternalReference().trim();
+                    String key = ref.toLowerCase(Locale.ROOT);
+                    recordsByKey.putIfAbsent(key, new DocumentDtos.LinkRecordOption(
+                            ref,
+                            null,
+                            d.getId(),
+                            d.getTitle() != null && !d.getTitle().isBlank() ? d.getTitle() : d.getOriginalFileName(),
+                            colNames.getOrDefault(d.getCollectionId(), ""),
+                            scope.sharedDocumentIds().contains(d.getId())
+                    ));
+                }
+            }
+
+            if (!visibleIds.isEmpty()) {
+                for (DocumentLink link : documentLinkRepository.findByDocumentIdInOrderByCreatedAtDesc(visibleIds)) {
+                    if (link.getSystemName() != null && !link.getSystemName().isBlank()) {
+                        systemsByLower.putIfAbsent(
+                                link.getSystemName().trim().toLowerCase(Locale.ROOT),
+                                new DocumentDtos.LinkSystemOption(
+                                        link.getSystemName().trim(),
+                                        null,
+                                        false,
+                                        false
+                                )
+                        );
+                    }
+                    if (link.getRecordNumber() != null && !link.getRecordNumber().isBlank()) {
+                        String ref = link.getRecordNumber().trim();
+                        String key = ref.toLowerCase(Locale.ROOT);
+                        Document linkedDoc = docById.get(link.getDocumentId());
+                        recordsByKey.putIfAbsent(key, new DocumentDtos.LinkRecordOption(
+                                ref,
+                                link.getSystemName(),
+                                link.getDocumentId(),
+                                linkedDoc != null
+                                        ? (linkedDoc.getTitle() != null && !linkedDoc.getTitle().isBlank()
+                                                ? linkedDoc.getTitle()
+                                                : linkedDoc.getOriginalFileName())
+                                        : null,
+                                linkedDoc != null ? colNames.getOrDefault(linkedDoc.getCollectionId(), "") : "",
+                                scope.sharedDocumentIds().contains(link.getDocumentId())
+                        ));
+                    }
+                }
+            }
+        }
+
+        return new DocumentDtos.LinkOptionsResponse(
+                new ArrayList<>(systemsByLower.values()),
+                new ArrayList<>(recordsByKey.values())
+        );
+    }
+
+    private String generateExternalReference(String collectionCode) {
+        String prefix = switch (collectionCode == null ? "" : collectionCode.trim().toUpperCase(Locale.ROOT)) {
+            case "CLIENT_CONTRACTS" -> "CTR";
+            case "TENDERS" -> "TND";
+            case "INVOICES_POS" -> "INV";
+            case "FINANCE_RECORDS" -> "FIN";
+            case "EMPLOYEE_FILES" -> "EMP";
+            case "PROJECT_SITE_DOCS" -> "SITE";
+            case "SANDBOX" -> "SBX";
+            default -> {
+                String clean = (collectionCode == null ? "DOC" : collectionCode).replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
+                yield clean.isEmpty() ? "DOC" : clean.substring(0, Math.min(4, clean.length()));
+            }
+        };
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase(Locale.ROOT);
+        return "REC-" + prefix + "-" + Year.now().getValue() + "-" + suffix;
+    }
+
+    @Transactional
+    public DocumentDtos.DocumentShareResponse shareDocument(
+            UUID documentId,
+            DocumentDtos.CreateShareRequest request,
+            AccessCaller caller) {
+        if (!caller.isUser() || caller.isDeveloper()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only internal staff accounts can share documents");
+        }
+        Document doc = findAndAuthorize(documentId, caller);
+        if (doc.getStatus() != DocumentStatus.ACCEPTED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only accepted (malware-verified) documents can be shared");
+        }
+        if (request.expiresAt() != null && request.expiresAt().isBefore(Instant.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Share expiration time must be in the future");
+        }
+        User sender = userRepository.findById(caller.userId())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
+
+        User recipient;
+        if (request.recipientUserId() != null) {
+            recipient = userRepository.findById(request.recipientUserId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recipient user not found"));
+        } else if (request.recipientEmail() != null && !request.recipientEmail().isBlank()) {
+            recipient = userRepository.findByEmailIgnoreCase(request.recipientEmail().trim())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active colleague found with that work email"));
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Select a colleague or provide their work email");
+        }
+
+        if (caller.userId().equals(recipient.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "You already have access to this document");
+        }
+        if (recipient.getStatus() != UserStatus.ACTIVE || recipient.getRole() == UserRole.DEVELOPER) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Documents can only be shared with active internal colleagues");
+        }
+
+        String cleanNote = request.note() != null && !request.note().isBlank() ? request.note().trim() : null;
+        Instant now = Instant.now();
+        DocumentShare share = documentShareRepository
+                .findByDocumentIdAndSharedWithUserId(doc.getId(), recipient.getId())
+                .map(existing -> {
+                    existing.setSharedByUserId(sender.getId());
+                    existing.setNote(cleanNote);
+                    existing.setExpiresAt(request.expiresAt());
+                    return documentShareRepository.save(existing);
+                })
+                .orElseGet(() -> documentShareRepository.save(new DocumentShare(
+                        UUID.randomUUID(),
+                        doc.getId(),
+                        recipient.getId(),
+                        sender.getId(),
+                        cleanNote,
+                        request.expiresAt(),
+                        now
+                )));
+
+        String collectionName = doc.getCollectionId() == null ? "Unknown Collection"
+                : collectionRepository.findById(doc.getCollectionId())
+                        .map(DocumentCollection::getName)
+                        .orElse("Unknown Collection");
+        String senderDept = sender.getDepartment() != null ? sender.getDepartment() : "another department";
+        String displayName = (doc.getTitle() != null && !doc.getTitle().isBlank())
+                ? doc.getTitle()
+                : doc.getOriginalFileName();
+
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_SHARED",
+                doc.getId(),
+                "Shared " + doc.getReferenceCode() + " with " + recipient.getEmail()
+                        + (cleanNote != null ? " - " + cleanNote : ""));
+
+        // Deliver targeted per-user notification ONLY to the recipient via ntfy + live SSE stream
+        String message = sender.getName() + " (" + senderDept + ") shared \"" + displayName
+                + "\" from " + collectionName + " with you."
+                + (cleanNote != null ? " Note: " + cleanNote : "");
+        userNotificationService.notifyUser(
+                recipient.getId(),
+                sender.getId(),
+                "DOCUMENT_SHARED",
+                "File shared with you",
+                message,
+                "/documents/" + doc.getId(),
+                doc.getId()
+        );
+
+        return toShareResponse(share, recipient, sender, doc, caller, now);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentDtos.DocumentShareResponse> listShares(UUID documentId, AccessCaller caller) {
+        Document doc = findAndAuthorize(documentId, caller);
+        Instant now = Instant.now();
+        List<DocumentShare> shares = documentShareRepository.findByDocumentIdOrderByCreatedAtDesc(doc.getId())
+                .stream()
+                .filter(s -> s.isActiveAt(now))
+                .toList();
+        if (shares.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, User> users = userRepository.findAll().stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+        return shares.stream()
+                .map(s -> toShareResponse(
+                        s,
+                        users.get(s.getSharedWithUserId()),
+                        users.get(s.getSharedByUserId()),
+                        doc,
+                        caller,
+                        now))
+                .toList();
+    }
+
+    @Transactional
+    public void revokeShare(UUID documentId, UUID shareId, AccessCaller caller) {
+        if (!caller.isUser()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only authenticated users can revoke shares");
+        }
+        Document doc = findAndAuthorize(documentId, caller);
+        DocumentShare share = documentShareRepository.findById(shareId)
+                .filter(s -> s.getDocumentId().equals(doc.getId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document share not found"));
+
+        boolean canRevoke = caller.isSystemAdmin()
+                || caller.userId().equals(share.getSharedByUserId())
+                || (doc.getCollectionId() != null && accessPolicy.canManageCollection(caller, doc.getCollectionId()));
+        if (!canRevoke) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only the sender, collection manager, or administrator can revoke this share");
+        }
+
+        documentShareRepository.delete(share);
+        auditService.record(
+                caller.auditActor(),
+                "DOCUMENT_SHARE_REVOKED",
+                doc.getId(),
+                "Revoked share " + shareId + " for user " + share.getSharedWithUserId());
+    }
+
+    private DocumentDtos.DocumentShareResponse toShareResponse(
+            DocumentShare share,
+            User recipient,
+            User sender,
+            Document doc,
+            AccessCaller caller,
+            Instant now) {
+        boolean canRevoke = caller.isUser() && (caller.isSystemAdmin()
+                || caller.userId().equals(share.getSharedByUserId())
+                || (doc.getCollectionId() != null && accessPolicy.canManageCollection(caller, doc.getCollectionId())));
+        return new DocumentDtos.DocumentShareResponse(
+                share.getId(),
+                share.getDocumentId(),
+                share.getSharedWithUserId(),
+                recipient != null ? recipient.getName() : "Unknown user",
+                recipient != null ? recipient.getEmail() : "",
+                recipient != null ? recipient.getDepartment() : null,
+                share.getSharedByUserId(),
+                sender != null ? sender.getName() : "Unknown user",
+                sender != null ? sender.getDepartment() : null,
+                share.getNote(),
+                share.getExpiresAt(),
+                share.isActiveAt(now),
+                canRevoke,
+                share.getCreatedAt()
+        );
     }
 
     @Transactional

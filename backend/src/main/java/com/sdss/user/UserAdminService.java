@@ -69,6 +69,50 @@ public class UserAdminService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<AuthDtos.ColleagueSummary> listScopedColleagues(UUID callerUserId) {
+        User caller = userRepository.findById(callerUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
+
+        Map<UUID, String> deptCodes = departmentRepository.findAll()
+                .stream()
+                .collect(Collectors.toMap(Department::getId, Department::getCode));
+
+        String callerDeptCode = caller.getDepartmentId() != null ? deptCodes.get(caller.getDepartmentId()) : null;
+        boolean canSeeAllDepartments = caller.getRole() == UserRole.ADMIN
+                || "HR".equalsIgnoreCase(callerDeptCode);
+
+        return userRepository.findByRoleNotOrderByCreatedAtDesc(UserRole.DEVELOPER)
+                .stream()
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .filter(u -> !callerUserId.equals(u.getId()))
+                .filter(u -> canSeeAllDepartments
+                        || (caller.getDepartmentId() != null && caller.getDepartmentId().equals(u.getDepartmentId())))
+                .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
+                .map(u -> AuthDtos.ColleagueSummary.from(u, u.getDepartmentId() != null ? deptCodes.get(u.getDepartmentId()) : null))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AuthDtos.ColleagueSummary resolveColleagueByEmail(String rawEmail, UUID callerUserId) {
+        if (rawEmail == null || rawEmail.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Work email is required");
+        }
+        String normalized = AuthService.normalizeEmail(rawEmail);
+        User target = userRepository.findByEmailIgnoreCase(normalized)
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE && u.getRole() != UserRole.DEVELOPER)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active colleague found with that work email"));
+
+        if (callerUserId != null && callerUserId.equals(target.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That is your own work email");
+        }
+
+        String deptCode = target.getDepartmentId() != null
+                ? departmentRepository.findById(target.getDepartmentId()).map(Department::getCode).orElse(null)
+                : null;
+        return AuthDtos.ColleagueSummary.from(target, deptCode);
+    }
+
     @Transactional
     public AuthDtos.ActionLinkResponse inviteUser(
             AuthDtos.InviteUserRequest req,
@@ -76,7 +120,12 @@ public class UserAdminService {
             String actorEmail
     ) {
         boolean actorIsAdmin = UserRole.ADMIN.name().equalsIgnoreCase(actorRole);
-        UserRole assignedRole = req.role() != null ? req.role() : UserRole.STAFF;
+
+        Department department = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown department: " + req.departmentCode()));
+
+        validateDepartmentAndPosition(department, req.position());
+        UserRole assignedRole = resolveAndValidateRole(req.position(), req.role());
 
         if (!actorIsAdmin && (assignedRole == UserRole.ADMIN || req.position() == UserPosition.SYSTEM_ADMIN)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can create administrator accounts");
@@ -86,9 +135,6 @@ public class UserAdminService {
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "A user with this work email already exists");
         }
-
-        Department department = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown department: " + req.departmentCode()));
 
         User user = new User(
                 UUID.randomUUID(),
@@ -143,26 +189,42 @@ public class UserAdminService {
         if (req.name() != null && !req.name().isBlank()) {
             user.setName(req.name().trim());
         }
+
+        Department targetDepartment = user.getDepartmentId() != null
+                ? departmentRepository.findById(user.getDepartmentId()).orElse(null)
+                : null;
         if (req.departmentCode() != null && !req.departmentCode().isBlank()) {
-            Department department = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
+            targetDepartment = departmentRepository.findByCodeIgnoreCase(req.departmentCode().trim())
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown department: " + req.departmentCode()));
-            user.setDepartmentId(department.getId());
-            user.setDepartment(department.getName());
         }
-        if (req.position() != null) {
-            if (!actorIsAdmin && req.position() == UserPosition.SYSTEM_ADMIN) {
+        UserPosition targetPosition = req.position() != null ? req.position() : user.getPosition();
+
+        if (req.departmentCode() != null || req.position() != null) {
+            if (targetDepartment != null) {
+                validateDepartmentAndPosition(targetDepartment, targetPosition);
+            }
+            if (!actorIsAdmin && targetPosition == UserPosition.SYSTEM_ADMIN) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can assign the system administrator position");
             }
-            user.setPosition(req.position());
-        }
-        if (req.role() != null) {
+            UserRole derivedRole = resolveAndValidateRole(targetPosition, req.role());
+            if (user.getId().equals(actorId) && user.getRole() == UserRole.ADMIN && derivedRole != UserRole.ADMIN) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "You cannot remove your own administrator role");
+            }
+            if (targetDepartment != null) {
+                user.setDepartmentId(targetDepartment.getId());
+                user.setDepartment(targetDepartment.getName());
+            }
+            user.setPosition(targetPosition);
+            user.setRole(derivedRole);
+        } else if (req.role() != null) {
             if (!actorIsAdmin) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "Only system administrators can change roles");
             }
-            if (user.getId().equals(actorId) && req.role() != UserRole.ADMIN) {
+            UserRole derivedRole = resolveAndValidateRole(user.getPosition(), req.role());
+            if (user.getId().equals(actorId) && derivedRole != UserRole.ADMIN) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "You cannot remove your own administrator role");
             }
-            user.setRole(req.role());
+            user.setRole(derivedRole);
         }
         if (req.status() != null) {
             if (user.getId().equals(actorId) && req.status() == UserStatus.DISABLED) {
@@ -300,6 +362,43 @@ public class UserAdminService {
 
     private String buildSetPasswordUrl(String rawToken) {
         return frontendBaseUrl + "/set-password?token=" + rawToken;
+    }
+
+    private void validateDepartmentAndPosition(Department department, UserPosition position) {
+        if (position == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Position is required");
+        }
+        if (position == UserPosition.DEVELOPER) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "External developers must register through the developer portal");
+        }
+        String code = department.getCode() == null ? "" : department.getCode().trim().toUpperCase();
+        if ("ADMINISTRATION".equals(code)) {
+            if (position != UserPosition.SYSTEM_ADMIN) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Administration accounts must use the System Administrator position");
+            }
+            return;
+        }
+        if ("EXECUTIVES".equals(code)) {
+            if (position != UserPosition.HEAD) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Executives department does not have officer or staff positions; assign Executive instead");
+            }
+            return;
+        }
+        if (position == UserPosition.SYSTEM_ADMIN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "System Administrator accounts belong in the Administration department");
+        }
+    }
+
+    private UserRole resolveAndValidateRole(UserPosition position, UserRole requestedRole) {
+        UserRole expected = position == UserPosition.SYSTEM_ADMIN ? UserRole.ADMIN : UserRole.STAFF;
+        if (requestedRole != null && requestedRole != expected) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Platform role does not match the selected position (" + formatPosition(position) + ")");
+        }
+        return expected;
     }
 
     private String formatPosition(UserPosition position) {

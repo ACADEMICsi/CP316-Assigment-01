@@ -33,18 +33,45 @@ public class NtfyNotificationAdapter implements NotificationPublisher {
 
     @Override
     public DeliveryResult publish(NotificationMessage message) {
+        String title = message.eventType().replace('_', ' ');
+        String priority = "DOCUMENT_REJECTED".equals(message.eventType()) ? "high" : "default";
+        String tags = "DOCUMENT_REJECTED".equals(message.eventType()) ? "warning" : null;
+        return publishToTopic(topic, title, message.body(), priority, tags);
+    }
+
+    @Override
+    public DeliveryResult publishToTopic(String targetTopic, String title, String body, String priority, String tags) {
+        String safeTopic = sanitizeTopic(targetTopic);
         try {
-            var request = client.post().uri("/" + topic)
-                    .header("Title", message.eventType().replace('_', ' '))
-                    .header("Priority", "DOCUMENT_REJECTED".equals(message.eventType()) ? "high" : "default");
-            if ("DOCUMENT_REJECTED".equals(message.eventType())) request.header("Tags", "warning");
-            if (!token.isBlank()) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
-            HttpStatusCode status = request.body(message.body()).exchange((req, res) -> res.getStatusCode());
+            var request = client.post().uri("/" + safeTopic)
+                    .header("Title", sanitizeHeader(title))
+                    .header("Priority", (priority == null || priority.isBlank()) ? "default" : sanitizeHeader(priority));
+            if (tags != null && !tags.isBlank()) {
+                request.header("Tags", sanitizeHeader(tags));
+            }
+            if (!token.isBlank()) {
+                request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+            }
+            HttpStatusCode status = request.body(body == null ? "" : body).exchange((req, res) -> res.getStatusCode());
             return status.is2xxSuccessful() ? DeliveryResult.sent(status.value())
                     : DeliveryResult.failed(status.value(), "ntfy returned a non-success status");
         } catch (Exception ex) {
             return DeliveryResult.failed(null, "ntfy request failed or timed out");
         }
+    }
+
+    private String sanitizeTopic(String value) {
+        if (value == null || value.isBlank()) {
+            return topic;
+        }
+        return value.trim().replaceAll("[^a-zA-Z0-9_-]", "-");
+    }
+
+    private String sanitizeHeader(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace('\r', ' ').replace('\n', ' ').trim();
     }
 
     public String target() { return topic; }

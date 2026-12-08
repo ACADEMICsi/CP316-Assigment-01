@@ -127,4 +127,43 @@ public final class AccessDtos {
             List<EffectiveAccessEntry> collections
     ) {
     }
+
+    public record CreateAccessRequest(
+            @NotNull UUID collectionId,
+            @NotNull AccessPermission permission,
+            AccessRequestScope targetScope,
+            @NotBlank @Size(max = 500) String reason,
+            Instant expiresAt
+    ) {
+    }
+
+    public record DecideAccessRequest(
+            @NotNull AccessRequestStatus decision,
+            @Size(max = 500) String decisionNote
+    ) {
+    }
+
+    public record AccessRequestSummary(
+            UUID id,
+            UUID requesterUserId,
+            String requesterName,
+            String requesterEmail,
+            String requesterDepartmentName,
+            UUID collectionId,
+            String collectionCode,
+            String collectionName,
+            String ownerDepartmentName,
+            AccessPermission permission,
+            AccessRequestScope targetScope,
+            String reason,
+            Instant expiresAt,
+            AccessRequestStatus status,
+            String decidedByName,
+            String decisionNote,
+            Instant decidedAt,
+            Instant createdAt,
+            String direction,
+            boolean callerCanDecide
+    ) {
+    }
 }

@@ -21,6 +21,7 @@ import { canManageAccess, canManagePeople, formatPosition } from '../api/auth';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { BrandLogo } from './BrandLogo';
+import { NotificationCenter } from './NotificationCenter';
 
 interface AppShellProps {
   title: string;
@@ -258,7 +259,7 @@ export function AppShell({
                     : 'border-[#ebebeb] bg-white text-[#484848]'
                 }`}
               >
-                {user.department || 'Unassigned'} - {formatPosition(user.position)}
+                {user.department || 'Unassigned'} - {formatPosition(user.position, user.departmentCode)}
               </p>
             )}
 
@@ -372,7 +373,10 @@ export function AppShell({
                 {description}
               </p>
             </div>
-            {actions && <div className="shrink-0">{actions}</div>}
+            <div className="flex shrink-0 items-center gap-2.5">
+              {actions}
+              <NotificationCenter />
+            </div>
           </div>
 
           <div className="mt-7">{children}</div>

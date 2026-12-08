@@ -84,6 +84,15 @@ public class DocumentController {
         );
     }
 
+    @GetMapping("/link-options")
+    @Operation(summary = "List searchable registered external systems and accessible record numbers (own department and shared documents) for document linking")
+    public DocumentDtos.LinkOptionsResponse getLinkOptions(
+            @RequestParam(value = "collectionId", required = false) UUID collectionId,
+            Authentication authentication
+    ) {
+        return documentService.getLinkOptions(AccessCaller.fromAuthentication(authentication), collectionId);
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get document metadata, scan status, and extracted text by ID (returns 404 if caller lacks access)")
     public DocumentDtos.DocumentResponse getDocument(
@@ -185,6 +194,37 @@ public class DocumentController {
             Authentication authentication
     ) {
         documentService.deleteLink(id, linkId, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @GetMapping("/{id}/shares")
+    @Operation(summary = "List active direct shares on a permitted document")
+    public List<DocumentDtos.DocumentShareResponse> listShares(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        return documentService.listShares(id, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @PostMapping("/{id}/shares")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Share an accepted document directly with a colleague (even in another department) and notify them via ntfy")
+    public DocumentDtos.DocumentShareResponse shareDocument(
+            @PathVariable UUID id,
+            @Valid @RequestBody DocumentDtos.CreateShareRequest request,
+            Authentication authentication
+    ) {
+        return documentService.shareDocument(id, request, AccessCaller.fromAuthentication(authentication));
+    }
+
+    @DeleteMapping("/{id}/shares/{shareId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Revoke a direct document share")
+    public void revokeShare(
+            @PathVariable UUID id,
+            @PathVariable UUID shareId,
+            Authentication authentication
+    ) {
+        documentService.revokeShare(id, shareId, AccessCaller.fromAuthentication(authentication));
     }
 
     @PatchMapping("/{id}")
