@@ -33,10 +33,11 @@ import {
   type RegistrationSummary,
 } from '../api/access';
 import { listDepartments, type DepartmentSummary } from '../api/admin';
-import { ApiError } from '../api/client';
+import { ApiError, getApiOrigin } from '../api/client';
 import { formatDateTime } from '../api/documents';
 import { useAuth } from '../auth/AuthContext';
 import { AppShell } from '../components/AppShell';
+import { DeveloperApiGuide } from '../components/DeveloperApiGuide';
 import { useTheme } from '../theme/ThemeContext';
 
 type TabKey = 'registrations' | 'register' | 'clients' | 'developers' | 'guide';
@@ -256,9 +257,7 @@ export function SystemsPage() {
     ? 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-medium text-[#0a0a0a] hover:bg-[#e4e4e7] disabled:opacity-50 cursor-pointer'
     : 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-sm font-medium text-white hover:bg-[#27272a] disabled:opacity-50 cursor-pointer';
 
-  const apiOrigin = window.location.origin.includes(':5173')
-    ? 'http://localhost:8080'
-    : window.location.origin;
+  const apiOrigin = getApiOrigin();
 
   return (
     <AppShell
@@ -845,70 +844,11 @@ export function SystemsPage() {
             )}
 
             {tab === 'guide' && (
-              <div className={`rounded-xl border p-6 space-y-5 max-w-4xl ${surface}`}>
-                <div>
-                  <h2 className="text-base font-semibold">Developer API Integration Guide</h2>
-                  <p className={`mt-1 text-sm ${muted}`}>
-                    Registered systems authenticate with <code>X-API-Key</code>. Every call is evaluated by{' '}
-                    <code>AccessPolicy</code> and recorded in the audit log. Test in <code>SANDBOX</code>{' '}
-                    first, then submit to approved collections.
-                  </p>
-                </div>
-
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm">1. Check your effective collection grants</p>
-                    <pre
-                      className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
-                      }`}
-                    >{`curl -s "${apiOrigin}/api/v1/grants/me" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm">
-                      2. Submit a document for ClamAV scanning & Tika/Tesseract text extraction
-                    </p>
-                    <pre
-                      className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
-                      }`}
-                    >{`curl -s -X POST "${apiOrigin}/api/v1/documents" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY" \\
-  -F "file=@contract.pdf" \\
-  -F "collectionCode=CLIENT_CONTRACTS" \\
-  -F "title=Acme Tower Signed Contract" \\
-  -F "documentType=CONTRACT" \\
-  -F "externalReference=DEAL-2026-041"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm">
-                      3. Retrieve extracted text for downstream indexing or verification
-                    </p>
-                    <pre
-                      className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
-                      }`}
-                    >{`curl -s "${apiOrigin}/api/v1/documents/{documentId}/text" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm">
-                      4. Search by deal/invoice number and act on behalf of a staff user (narrowing overlap)
-                    </p>
-                    <pre
-                      className={`overflow-x-auto rounded-lg border p-3 font-mono ${
-                        isDark ? 'border-[#262626] bg-[#0e0e0e] text-[#e4e4e7]' : 'border-[#ebebeb] bg-[#faf9f7] text-[#222222]'
-                      }`}
-                    >{`curl -s "${apiOrigin}/api/v1/documents?externalReference=DEAL-2026-041" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY" \\
-  -H "X-On-Behalf-Of: finance.officer@company.local"`}</pre>
-                  </div>
-                </div>
-              </div>
+              <DeveloperApiGuide
+                apiOrigin={apiOrigin}
+                isDark={isDark}
+                defaultCollection="CLIENT_CONTRACTS"
+              />
             )}
           </>
         )}

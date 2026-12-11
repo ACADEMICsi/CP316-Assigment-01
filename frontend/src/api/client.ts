@@ -37,6 +37,20 @@ export function registerRefreshHandler(handler: (() => Promise<string | null>) |
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 
+export function getApiOrigin(): string {
+  const configured = API_BASE_URL.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+  if (window.location.origin.includes(':5173')) {
+    return 'http://localhost:8080';
+  }
+  if (window.location.hostname.startsWith('app.')) {
+    return `${window.location.protocol}//api.${window.location.hostname.slice(4)}`;
+  }
+  return window.location.origin;
+}
+
 interface RequestOptions extends RequestInit {
   skipAuth?: boolean;
   skipRefreshRetry?: boolean;
