@@ -27,8 +27,9 @@ import {
   type NotificationDelivery,
   type RegistrationSummary,
 } from '../api/access';
-import { ApiError } from '../api/client';
+import { ApiError, getApiOrigin } from '../api/client';
 import { BrandLogo } from '../components/BrandLogo';
+import { DeveloperApiGuide } from '../components/DeveloperApiGuide';
 import { formatDateTime } from '../api/documents';
 import { useAuth } from '../auth/AuthContext';
 
@@ -164,9 +165,7 @@ export function DeveloperPortalPage() {
     setCopied(true);
   }
 
-  const apiOrigin = window.location.origin.includes(':5173')
-    ? 'http://localhost:8080'
-    : window.location.origin;
+  const apiOrigin = getApiOrigin();
 
   return (
     <div className="min-h-[100dvh] bg-[#fafafa] text-[#0f172a]">
@@ -563,64 +562,7 @@ export function DeveloperPortalPage() {
             )}
 
             {tab === 'guide' && (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-5 max-w-4xl">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">SDSS REST API Quickstart</h2>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Authenticate every request with your <code>X-API-Key</code> header. Test against{' '}
-                    <code>SANDBOX</code> first, then use your approved collections.
-                  </p>
-                </div>
-
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm text-slate-900">
-                      1. Verify your active grants
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`curl -s "${apiOrigin}/api/v1/grants/me" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm text-slate-900">
-                      2. Upload a file for ClamAV malware scan & Tika/Tesseract text extraction
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`curl -s -X POST "${apiOrigin}/api/v1/documents" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY" \\
-  -F "file=@invoice.pdf" \\
-  -F "collectionCode=SANDBOX" \\
-  -F "title=Test Invoice" \\
-  -F "externalReference=INV-2026-001"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm text-slate-900">
-                      3. Fetch extracted text via the developer text endpoint
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`curl -s "${apiOrigin}/api/v1/documents/{documentId}/text" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY"`}</pre>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm text-slate-900">
-                      4. Search by reference number & optionally narrow access with X-On-Behalf-Of
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`curl -s "${apiOrigin}/api/v1/documents?externalReference=INV-2026-001" \\
-  -H "X-API-Key: sdss_live_YOUR_KEY" \\
-  -H "X-On-Behalf-Of: officer@company.local"`}</pre>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 font-semibold text-sm text-slate-900">Verify signed webhook events</p>
-                    <p className="mb-2 text-slate-600">Verify the raw request body before parsing it. The signature is HMAC-SHA256 of <code>timestamp + "." + rawBody</code>.</p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono">{`const signed = Buffer.from(timestamp + "." + rawBody);
-const expected = "sha256=" + crypto
-  .createHmac("sha256", webhookSecret)
-  .update(signed)
-  .digest("hex");
-if (expected !== req.headers["x-sdss-signature"]) throw new Error("Invalid signature");`}</pre>
-                  </div>
-                </div>
-              </div>
+              <DeveloperApiGuide apiOrigin={apiOrigin} defaultCollection="SANDBOX" />
             )}
           </>
         )}
